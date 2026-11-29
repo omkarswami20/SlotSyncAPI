@@ -1,0 +1,398 @@
+import { z } from 'zod';
+import { applicationsQuery, listUsersQuery } from '../modules/admin/schemas.ts';
+import {
+  changePasswordSchema,
+  loginSchema,
+  registerSchema,
+  updateProfileSchema,
+} from '../modules/auth/schemas.ts';
+import { applicationSchema } from '../modules/consultants/schemas.ts';
+
+/**
+ * Request body schemas are generated from the same Zod validators the API enforces,
+ * so the documentation cannot drift from the real validation rules.
+ */
+function fromZod(schema: z.ZodType): Record<string, unknown> {
+  const json = z.toJSONSchema(schema, { io: 'input' }) as Record<string, unknown>;
+  delete json.$schema;
+  // Drop the very long email regex that Zod emits; `format: email` says the same thing.
+  return JSON.parse(
+    JSON.stringify(json, (key, value) => (key === 'pattern' && String(value).includes('@') ? undefined : value)),
+  ) as Record<string, unknown>;
+}
+
+const jsonBody = (schema: z.ZodType, example: unknown) => ({
+  required: true,
+  content: { 'application/json': { schema: fromZod(schema), example } },
+});
+
+const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+const resp = (name: string) => ({ $ref: `#/components/responses/${name}` });
+const json = (schemaName: string, description: string) => ({
+  description,
+  content: { 'application/json': { schema: ref(schemaName) } },
+});
+const idParam = {
+  name: 'id',
+  in: 'path',
+  required: true,
+  schema: { type: 'string', format: 'uuid' },
+};
+const cookieAuth = [{ cookieAuth: [] }];
+
+export function buildOpenApiSpec(): Record<string, unknown> {
+  return {
+    openapi: '3.0.3',
+    info: {
+      title: 'SlotSync API',
+      version: '0.1.0',
+      description: [
+        'REST API for SlotSync: accounts, role-based access control (RBAC) and consultant applications.',
+        '',
+        '**Authentication:** call `POST /auth/login` (or `/auth/register`). The server answers with an `HttpOnly` session cookie named `sid`, which the browser sends automatically, so after logging in here you can use *Try it out* on protected endpoints.',
+        '',
+        '**Roles:** `customer` (default), `consultant` (granted when an admin approves an application), `admin` (seeded from the command line, never created through the API).',
+        '',
+        '**Errors** always use one format: `{ "error": { "code", "message", "details?", "requestId" } }`.',
+        '',
+        'Booking, availability and consultant profiles are not built yet.',
+      ].join('\n'),
+    },
+    servers: [{ url: '/api/v1', description: 'This server' }],
+    tags: [
+      { name: 'System', description: 'Liveness and readiness' },
+      { name: 'Auth', description: 'Sign up, log in, profile and password' },
+      { name: 'Consultant applications', description: 'Customers apply to become consultants' },
+      { name: 'Admin', description: 'Admin only: users and application review' },
+    ],
+    paths: {
+      '/health': {
+        get: {
+          tags: ['System'],
+          summary: 'Liveness check',
+          servers: [{ url: '/' }],
+          responses: { '200': json('Health', 'The process is running') },
+        },
+      },
+      '/ready': {
+        get: {
+          tags: ['System'],
+          summary: 'Readiness check (verifies the database is reachable)',
+          servers: [{ url: '/' }],
+          responses: {
+            '200': json('Ready', 'Database reachable'),
+            '503': { description: 'Database unavailable' },
+          },
+        },
+      },
+
+      '/auth/register': {
+        post: {
+          tags: ['Auth'],
+          summary: 'Create an account',
+          description:
+            'Creates a `customer` and logs them in (sets the session cookie). The role cannot be chosen here. Rate limited.',
+          requestBody: jsonBody(registerSchema, {
+            fullName: 'Asha Rao',
+            email: 'asha@example.com',
+            password: 'Sup3r-Secret-Pass!',
+          }),
+          responses: {
+            '201': { ...json('UserEnvelope', 'Account created and logged in'), headers: { 'Set-Cookie': { schema: { type: 'string' } } } },
+            '400': resp('ValidationError'),
+            '409': resp('Conflict'),
+            '429': resp('RateLimited'),
+          },
+        },
+      },
+      '/auth/login': {
+        post: {
+          tags: ['Auth'],
+          summary: 'Log in',
+          description:
+            'Starts a new session. Wrong email and wrong password give the same generic error. Suspended accounts get 403. Rate limited.',
+          requestBody: jsonBody(loginSchema, { email: 'asha@example.com', password: 'Sup3r-Secret-Pass!' }),
+          responses: {
+            '200': { ...json('UserEnvelope', 'Logged in'), headers: { 'Set-Cookie': { schema: { type: 'string' } } } },
+            '400': resp('ValidationError'),
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+            '429': resp('RateLimited'),
+          },
+        },
+      },
+      '/auth/logout': {
+        post: {
+          tags: ['Auth'],
+          summary: 'Log out',
+          description: 'Deletes the current session and clears the cookie. Always succeeds.',
+          responses: { '204': { description: 'Logged out' } },
+        },
+      },
+      '/auth/me': {
+        get: {
+          tags: ['Auth'],
+          summary: 'Current user',
+          security: cookieAuth,
+          responses: {
+            '200': json('UserEnvelope', 'The logged-in user and their roles'),
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+          },
+        },
+        patch: {
+          tags: ['Auth'],
+          summary: 'Update my profile',
+          security: cookieAuth,
+          requestBody: jsonBody(updateProfileSchema, { fullName: 'Asha R. Rao' }),
+          responses: {
+            '200': json('UserEnvelope', 'Updated user'),
+            '400': resp('ValidationError'),
+            '401': resp('Unauthorized'),
+          },
+        },
+      },
+      '/auth/change-password': {
+        post: {
+          tags: ['Auth'],
+          summary: 'Change my password',
+          description: 'Signs out all other devices; the current session stays logged in.',
+          security: cookieAuth,
+          requestBody: jsonBody(changePasswordSchema, {
+            currentPassword: 'Sup3r-Secret-Pass!',
+            newPassword: 'An0ther-Strong-One!',
+          }),
+          responses: {
+            '204': { description: 'Password changed' },
+            '400': resp('ValidationError'),
+            '401': resp('Unauthorized'),
+          },
+        },
+      },
+
+      '/consultant-applications': {
+        post: {
+          tags: ['Consultant applications'],
+          summary: 'Apply to become a consultant',
+          description: 'Role required: `customer`. Only one pending application per user.',
+          security: cookieAuth,
+          requestBody: jsonBody(applicationSchema, {
+            headline: 'Career coach for engineers',
+            bio: 'Ten years of experience coaching engineers through interviews and promotions.',
+          }),
+          responses: {
+            '201': json('ApplicationEnvelope', 'Application submitted (status pending)'),
+            '400': resp('ValidationError'),
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+            '409': resp('Conflict'),
+          },
+        },
+      },
+      '/consultant-applications/mine': {
+        get: {
+          tags: ['Consultant applications'],
+          summary: 'My applications',
+          security: cookieAuth,
+          responses: {
+            '200': json('ApplicationList', 'My applications, newest first'),
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+          },
+        },
+      },
+
+      '/admin/users': {
+        get: {
+          tags: ['Admin'],
+          summary: 'List users',
+          description: 'Role required: `admin`.',
+          security: cookieAuth,
+          parameters: [
+            { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
+            { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+          ],
+          responses: {
+            '200': json('UsersPage', 'A page of users (never includes password hashes)'),
+            '400': resp('ValidationError'),
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+          },
+        },
+      },
+      '/admin/users/{id}/suspend': {
+        post: {
+          tags: ['Admin'],
+          summary: 'Suspend a user',
+          description:
+            'Blocks login and immediately revokes every session of that user. You cannot suspend yourself or the last active admin.',
+          security: cookieAuth,
+          parameters: [idParam],
+          responses: {
+            '204': { description: 'User suspended' },
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+            '404': resp('NotFound'),
+            '409': resp('Conflict'),
+          },
+        },
+      },
+      '/admin/users/{id}/unsuspend': {
+        post: {
+          tags: ['Admin'],
+          summary: 'Reactivate a user',
+          security: cookieAuth,
+          parameters: [idParam],
+          responses: {
+            '204': { description: 'User reactivated' },
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+            '404': resp('NotFound'),
+          },
+        },
+      },
+      '/admin/consultant-applications': {
+        get: {
+          tags: ['Admin'],
+          summary: 'List consultant applications',
+          security: cookieAuth,
+          parameters: [
+            {
+              name: 'status',
+              in: 'query',
+              schema: fromZod(applicationsQuery.shape.status.unwrap()),
+              description: 'Filter by status. Omit for all.',
+            },
+          ],
+          responses: {
+            '200': json('ApplicationList', 'Applications, newest first'),
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+          },
+        },
+      },
+      '/admin/consultant-applications/{id}/approve': {
+        post: {
+          tags: ['Admin'],
+          summary: 'Approve an application',
+          description: 'Marks it approved and grants the `consultant` role in one atomic transaction.',
+          security: cookieAuth,
+          parameters: [idParam],
+          responses: {
+            '204': { description: 'Approved, role granted' },
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+            '404': resp('NotFound'),
+            '409': resp('Conflict'),
+          },
+        },
+      },
+      '/admin/consultant-applications/{id}/reject': {
+        post: {
+          tags: ['Admin'],
+          summary: 'Reject an application',
+          security: cookieAuth,
+          parameters: [idParam],
+          responses: {
+            '204': { description: 'Rejected' },
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+            '404': resp('NotFound'),
+            '409': resp('Conflict'),
+          },
+        },
+      },
+    },
+    components: {
+      securitySchemes: {
+        cookieAuth: {
+          type: 'apiKey',
+          in: 'cookie',
+          name: 'sid',
+          description: 'HttpOnly session cookie set by /auth/login and /auth/register.',
+        },
+      },
+      schemas: {
+        Health: {
+          type: 'object',
+          properties: { status: { type: 'string', example: 'ok' }, uptimeSeconds: { type: 'integer' } },
+        },
+        Ready: { type: 'object', properties: { status: { type: 'string', example: 'ready' } } },
+        Role: { type: 'string', enum: ['customer', 'consultant', 'admin'] },
+        User: {
+          type: 'object',
+          required: ['id', 'email', 'fullName', 'status', 'roles'],
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            email: { type: 'string', format: 'email' },
+            fullName: { type: 'string' },
+            status: { type: 'string', enum: ['active', 'suspended'] },
+            roles: { type: 'array', items: ref('Role') },
+          },
+        },
+        UserEnvelope: { type: 'object', properties: { user: ref('User') } },
+        Application: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            userId: { type: 'string', format: 'uuid' },
+            applicantName: { type: 'string' },
+            applicantEmail: { type: 'string', format: 'email' },
+            headline: { type: 'string' },
+            bio: { type: 'string' },
+            status: { type: 'string', enum: ['pending', 'approved', 'rejected'] },
+            createdAt: { type: 'integer', description: 'UTC epoch milliseconds' },
+            reviewedAt: { type: 'integer', nullable: true, description: 'UTC epoch milliseconds' },
+          },
+        },
+        ApplicationEnvelope: { type: 'object', properties: { application: ref('Application') } },
+        ApplicationList: {
+          type: 'object',
+          properties: { applications: { type: 'array', items: ref('Application') } },
+        },
+        UsersPage: {
+          type: 'object',
+          properties: {
+            users: { type: 'array', items: ref('User') },
+            page: { type: 'integer' },
+            limit: { type: 'integer' },
+            total: { type: 'integer' },
+          },
+        },
+        Error: {
+          type: 'object',
+          required: ['error'],
+          properties: {
+            error: {
+              type: 'object',
+              required: ['code', 'message'],
+              properties: {
+                code: { type: 'string', example: 'VALIDATION_ERROR' },
+                message: { type: 'string' },
+                details: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: { field: { type: 'string' }, message: { type: 'string' } },
+                  },
+                },
+                requestId: { type: 'string', format: 'uuid' },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        ValidationError: json('Error', 'Invalid input (code VALIDATION_ERROR, details list each field)'),
+        Unauthorized: json('Error', 'Not logged in, session expired, or bad credentials'),
+        Forbidden: json('Error', 'Logged in but the role lacks permission, or the account is suspended'),
+        NotFound: json('Error', 'Resource not found'),
+        Conflict: json('Error', 'Conflicts with current state (duplicate email, already reviewed, ...)'),
+        RateLimited: json('Error', 'Too many attempts, try again later'),
+      },
+    },
+  };
+}
+
+// Re-exported so tests can confirm the generated query schema stays in sync with the validator.
+export { listUsersQuery };

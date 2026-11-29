@@ -21,7 +21,7 @@ const logger = pino({
 
 const db = createDb(env);
 const applied = await runMigrations(db);
-if (applied.length > 0) logger.info({ applied }, 'Applied migrations');
+if (applied.length > 0) logger.info(`Applied migrations: ${applied.join(', ')}`);
 
 const app = createApp({ db, env, logger });
 
@@ -30,7 +30,18 @@ const server = app.listen(env.PORT, (error) => {
     logger.fatal({ err: error }, 'Failed to start server');
     process.exit(1);
   }
-  logger.info(`SlotSync listening on http://localhost:${env.PORT}`);
+  const base = `http://localhost:${env.PORT}`;
+  const dbKind = env.TURSO_DATABASE_URL.startsWith('file:')
+    ? 'local SQLite file'
+    : 'Turso (remote)';
+  logger.info(`SlotSync API ready (${env.NODE_ENV}) on ${base}`);
+  if (env.DOCS_ENABLED) {
+    logger.info(`Swagger docs:  ${base}/docs`);
+    logger.info(`OpenAPI JSON:  ${base}/openapi.json`);
+  }
+  logger.info(`Health check:  ${base}/health`);
+  logger.info(`Database:      ${dbKind}`);
+  logger.info(`CORS origins:  ${env.CORS_ORIGINS || '(none, same-origin only)'}`);
 });
 
 // Graceful shutdown: stop accepting connections, finish in-flight requests, close the DB.

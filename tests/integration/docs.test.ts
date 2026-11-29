@@ -1,0 +1,74 @@
+import SwaggerParser from '@apidevtools/swagger-parser';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTestContext, type TestContext } from '../helpers.ts';
+
+let ctx: TestContext;
+let hidden: TestContext;
+beforeAll(async () => {
+  ctx = await createTestContext();
+  hidden = await createTestContext({ DOCS_ENABLED: 'false' });
+});
+afterAll(async () => {
+  await ctx.cleanup();
+  await hidden.cleanup();
+});
+
+describe('API documentation', () => {
+  it('serves a valid OpenAPI 3 document', async () => {
+    const res = await request(ctx.app).get('/openapi.json').expect(200);
+    // validate() throws if the spec is malformed or a $ref is broken
+    const api = await SwaggerParser.validate(structuredClone(res.body));
+    expect('openapi' in api && api.openapi).toBe('3.0.3');
+  });
+
+  it('documents every real route', async () => {
+    const res = await request(ctx.app).get('/openapi.json');
+    const documented = Object.entries(res.body.paths as Record<string, object>).flatMap(
+      ([path, ops]) =>
+        Object.keys(ops)
+          .filter((m) => m !== 'servers')
+          .map((m) => `${m.toUpperCase()} ${path}`),
+    );
+    expect(documented.sort()).toEqual(
+      [
+        'GET /health',
+        'GET /ready',
+        'POST /auth/register',
+        'POST /auth/login',
+        'POST /auth/logout',
+        'GET /auth/me',
+        'PATCH /auth/me',
+        'POST /auth/change-password',
+        'POST /consultant-applications',
+        'GET /consultant-applications/mine',
+        'GET /admin/users',
+        'POST /admin/users/{id}/suspend',
+        'POST /admin/users/{id}/unsuspend',
+        'GET /admin/consultant-applications',
+        'POST /admin/consultant-applications/{id}/approve',
+        'POST /admin/consultant-applications/{id}/reject',
+      ].sort(),
+    );
+  });
+
+  it('derives request schemas from the real Zod validators', async () => {
+    const res = await request(ctx.app).get('/openapi.json');
+    const register =
+      res.body.paths['/auth/register'].post.requestBody.content['application/json'].schema;
+    expect(register.required.sort()).toEqual(['email', 'fullName', 'password']);
+    expect(register.properties.password.minLength).toBe(8);
+    expect(register.properties.password.maxLength).toBe(128);
+  });
+
+  it('serves the Swagger UI page', async () => {
+    const res = await request(ctx.app).get('/docs/').expect(200);
+    expect(res.headers['content-type']).toMatch(/html/);
+    expect(res.text).toMatch(/swagger/i);
+  });
+
+  it('can be switched off with DOCS_ENABLED=false', async () => {
+    await request(hidden.app).get('/openapi.json').expect(404);
+    await request(hidden.app).get('/docs/').expect(404);
+  });
+});

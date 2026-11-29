@@ -12,6 +12,11 @@ const schema = z.object({
   // Session cookie SameSite. Use "lax" when frontend and API are the same site (localhost, or
   // a reverse proxy). Use "none" only when they are on different sites (needs HTTPS).
   COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+  // Swagger UI at /docs and the OpenAPI document at /openapi.json. Set to "false" to hide them.
+  DOCS_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
   SESSION_TTL_HOURS: z.coerce
     .number()
     .int()

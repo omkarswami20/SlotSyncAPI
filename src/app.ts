@@ -6,6 +6,7 @@ import { pinoHttp } from 'pino-http';
 import type { Logger } from 'pino';
 import type { Env } from './config/env.ts';
 import type { Db } from './db/client.ts';
+import { createDocsRouter } from './docs/router.ts';
 import { createAuthMiddleware } from './middleware/auth.ts';
 import { createErrorHandler } from './middleware/errorHandler.ts';
 import { notFoundHandler } from './middleware/notFound.ts';
@@ -20,6 +21,9 @@ import { createAuthService } from './modules/auth/service.ts';
 import { createApplicationRepository } from './modules/consultants/repository.ts';
 import { createConsultantApplicationRouter } from './modules/consultants/routes.ts';
 import { createUserRepository } from './modules/users/repository.ts';
+
+/** Express rewrites req.url inside mounted routers; originalUrl keeps the full path for logs. */
+const fullUrl = (req: { url?: string }) => (req as express.Request).originalUrl ?? req.url ?? '';
 
 export interface AppDeps {
   db: Db;
@@ -53,18 +57,25 @@ export function createApp({ db, env, logger }: AppDeps): Express {
     pinoHttp({
       logger,
       genReqId: (req) => (req as express.Request).requestId,
-      autoLogging: { ignore: (req) => req.url === '/health' },
+      // Skip health probes and the Swagger UI asset files, which would drown out real traffic.
+      autoLogging: {
+        ignore: (req) =>
+          req.url === '/health' || /^\/docs\/.+\.(js|css|png|map)$/.test(req.url ?? ''),
+      },
       // One short line per request: no headers (they are noisy and can hold cookies).
       serializers: {
-        req: (req) => ({ id: req.id, method: req.method, url: req.url }),
+        req: (req) => ({ id: req.id, method: req.method, url: fullUrl(req) }),
         res: (res) => ({ statusCode: res.statusCode }),
       },
       customLogLevel: (_req, res, err) =>
         err || res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info',
-      customSuccessMessage: (req, res, ms) => `${req.method} ${req.url} ${res.statusCode} ${ms}ms`,
-      customErrorMessage: (req, res) => `${req.method} ${req.url} ${res.statusCode} failed`,
+      customSuccessMessage: (req, res, ms) =>
+        `${req.method} ${fullUrl(req)} ${res.statusCode} ${ms}ms`,
+      customErrorMessage: (req, res) => `${req.method} ${fullUrl(req)} ${res.statusCode} failed`,
     }),
   );
+  // API docs are mounted before the strict global helmet because Swagger UI needs a looser CSP.
+  if (env.DOCS_ENABLED) app.use(createDocsRouter());
   app.use(
     helmet({
       // HSTS and https-upgrade only make sense (and are only safe) on a real HTTPS deployment.
@@ -133,7 +144,13 @@ export function createApp({ db, env, logger }: AppDeps): Express {
   app.use('/api', notFoundHandler);
 
   app.get('/', (_req, res) => {
-    res.json({ name: 'SlotSync API', version: 'v1', docs: 'See README.md', health: '/health' });
+    res.json({
+      name: 'SlotSync API',
+      version: 'v1',
+      docs: env.DOCS_ENABLED ? '/docs' : null,
+      openapi: env.DOCS_ENABLED ? '/openapi.json' : null,
+      health: '/health',
+    });
   });
 
   app.use(notFoundHandler);

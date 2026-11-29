@@ -17,11 +17,13 @@ This repository currently implements the **accounts and access-control foundatio
 - **Security basics**: Helmet headers, CSP, Origin check on state-changing requests, rate limiting on login and signup, body size limit, parameterised SQL only.
 - **Health and readiness**: `GET /health` and `GET /ready` (checks the database).
 - **CORS for a separate frontend**: only origins listed in `CORS_ORIGINS` may call the API, with credentials (cookies) enabled; preflights are answered and everything else gets no CORS headers.
-- **28 automated integration tests** (Vitest + Supertest) covering auth, RBAC, suspension, CORS and error handling.
+- **Swagger / OpenAPI docs**: interactive Swagger UI at `/docs` and the raw OpenAPI 3 document at `/openapi.json`. Request schemas are generated from the same Zod validators the API enforces, and a test validates the spec and checks that every route is documented. Log in through `/auth/login` in the UI, then use _Try it out_ on protected endpoints (the session cookie is sent automatically). Set `DOCS_ENABLED=false` to hide the docs.
+- **33 automated integration tests** (Vitest + Supertest) covering auth, RBAC, suspension, CORS, docs and error handling.
+- **Readable logs**: one line per request in development (`POST /api/v1/auth/login 401 96ms`), and the startup log prints the docs, health and CORS settings (never secrets).
 
 ## Not built yet (planned, see `docs/learning-plan.md`)
 
-Consultant profiles and services, availability and slot calculation, bookings with double-booking protection, Redis, OpenAPI docs.
+Consultant profiles and services, availability and slot calculation, bookings with double-booking protection, Redis.
 
 ## Quick start
 
@@ -32,7 +34,7 @@ npm install
 cp .env.example .env        # defaults to a local SQLite file, no account needed
 # set ADMIN_EMAIL and ADMIN_PASSWORD in .env, then:
 npm run seed:admin          # creates the first admin (also applies migrations)
-npm run dev                 # http://localhost:3000
+npm run dev                 # http://localhost:3000, API docs at http://localhost:3000/docs
 ```
 
 Then start **SlotsyncWeb** (`npm run dev` there, http://localhost:5173). The default `CORS_ORIGINS=http://localhost:5173` already allows it.
