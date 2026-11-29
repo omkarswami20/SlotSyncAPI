@@ -1,111 +1,114 @@
-# SlotSync API
+# SlotsyncApi
 
-A production-grade, concurrent appointment booking and scheduling REST API built with Node.js 22, Express 5, TypeScript, and raw parameterised SQL on SQLite / Turso.
+The backend of SlotSync: a JSON REST API (Node.js, Express 5, TypeScript, libSQL/SQLite).
+The web app lives in its own repository, **SlotsyncWeb** (React, Redux Toolkit Query), and calls this API across origins using CORS and cookies.
+This repository currently implements the **accounts and access-control foundation**; the booking engine is the next milestone.
 
-Designed to handle real-world backend engineering challenges: concurrency-safe slot reservations, multi-timezone availability calculation, and strict role-based access control.
+## What works today
 
----
+- **Sign up, log in, log out, profile, change password** with Argon2id password hashing.
+- **Server-side sessions** in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` in production). Only a SHA-256 hash of the session token is stored in the database. A new session is issued on every login, and changing a password signs out other devices.
+- **Role-based access control (RBAC)** with roles `customer`, `consultant` and `admin`:
+  - everyone starts as a `customer`; roles can never be chosen at signup,
+  - customers apply to become consultants, and an admin approves or rejects (approval grants the role atomically in one transaction),
+  - admins list users and suspend or unsuspend them (suspending revokes all of that user's sessions at once),
+  - admin accounts are seeded from the command line, never created through the API.
+- **Safe error handling**: one JSON error format with a request ID, Zod validation on every input, no internals leaked on 500s.
+- **Security basics**: Helmet headers, CSP, Origin check on state-changing requests, rate limiting on login and signup, body size limit, parameterised SQL only.
+- **Health and readiness**: `GET /health` and `GET /ready` (checks the database).
+- **CORS for a separate frontend**: only origins listed in `CORS_ORIGINS` may call the API, with credentials (cookies) enabled; preflights are answered and everything else gets no CORS headers.
+- **28 automated integration tests** (Vitest + Supertest) covering auth, RBAC, suspension, CORS and error handling.
 
-## Key Features
+## Not built yet (planned, see `docs/learning-plan.md`)
 
-- **Concurrency-Safe Slot Booking**: Eliminates double-booking race conditions at the database level using atomic transactions and database triggers (`BEFORE INSERT` overlap prevention).
-- **Time Zone & Interval Precision**: Stores all timestamps as UTC epoch milliseconds (`INTEGER`), utilizing half-open intervals `[start, end)` with Luxon for timezone conversions across IANA time zones.
-- **Consultant Availability Engine**: Computes bookable slots dynamically from recurring weekly schedules, buffer times, and blocked dates.
-- **Raw Parameterised SQL**: Built deliberately without an ORM to maintain full visibility over execution plans, query performance, and transactional boundaries.
-- **Security & RBAC**: Multi-role authorization (Customer, Consultant, Admin) with granular ownership validation (customers cannot access or probe other users' reservations).
-- **Type-Safe Validation**: Strict request payload validation and sanitization using Zod.
+Consultant profiles and services, availability and slot calculation, bookings with double-booking protection, Redis, OpenAPI docs.
 
----
+## Quick start
 
-## Tech Stack
+Requires Node.js 22 or newer.
 
-| Component | Technology |
-| :--- | :--- |
-| **Runtime & Language** | Node.js (>=22), TypeScript (strict mode, ES modules) |
-| **Framework** | Express 5 |
-| **Database** | Turso (hosted libSQL) / local SQLite for development & testing |
-| **Database Access** | Parameterised raw SQL queries via `@libsql/client` (Zero ORM) |
-| **Time Handling** | UTC epoch milliseconds + Luxon |
-| **Validation** | Zod |
-| **Testing** | Vitest + Supertest |
-| **Code Quality** | ESLint + Prettier |
+```bash
+npm install
+cp .env.example .env        # defaults to a local SQLite file, no account needed
+# set ADMIN_EMAIL and ADMIN_PASSWORD in .env, then:
+npm run seed:admin          # creates the first admin (also applies migrations)
+npm run dev                 # http://localhost:3000
+```
 
----
+Then start **SlotsyncWeb** (`npm run dev` there, http://localhost:5173). The default `CORS_ORIGINS=http://localhost:5173` already allows it.
 
-## Project Structure
+## Scripts
+
+| Script                               | What it does                                                      |
+| :----------------------------------- | :---------------------------------------------------------------- |
+| `npm run dev`                        | Start with file watching                                          |
+| `npm test`                           | Run all tests (uses a throwaway local SQLite file)                |
+| `npm run typecheck` / `npm run lint` | Static checks                                                     |
+| `npm run build` / `npm start`        | Compile to `dist/` and run it                                     |
+| `npm run migrate`                    | Apply pending SQL migrations in `migrations/`                     |
+| `npm run seed:admin`                 | Create or promote the admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` |
+
+## API (`/api/v1`)
+
+| Method      | Path                                                    | Who                  |
+| :---------- | :------------------------------------------------------ | :------------------- |
+| POST        | `/auth/register`, `/auth/login`                         | anyone               |
+| POST        | `/auth/logout`                                          | anyone               |
+| GET / PATCH | `/auth/me`                                              | logged in            |
+| POST        | `/auth/change-password`                                 | logged in            |
+| POST        | `/consultant-applications`                              | customer             |
+| GET         | `/consultant-applications/mine`                         | customer, consultant |
+| GET         | `/admin/users?page=&limit=`                             | admin                |
+| POST        | `/admin/users/:id/suspend`, `/unsuspend`                | admin                |
+| GET         | `/admin/consultant-applications?status=`                | admin                |
+| POST        | `/admin/consultant-applications/:id/approve`, `/reject` | admin                |
+
+Status codes: `401` not logged in, `403` wrong role or suspended, `404` unknown, `409` conflict (duplicate email, already reviewed), `400` validation.
+
+Errors always look like:
+
+```json
+{
+  "error": {
+    "code": "EMAIL_TAKEN",
+    "message": "An account with this email already exists.",
+    "requestId": "..."
+  }
+}
+```
+
+## Frontend and cookies: read this before deploying
+
+The session is an `HttpOnly` cookie. Whether the browser sends it depends on whether the frontend and API are the **same site**:
+
+| Setup                                                                                                         | Settings                                                    | Notes                                                                                                                                                          |
+| :------------------------------------------------------------------------------------------------------------ | :---------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local: `localhost:5173` to `localhost:3000`                                                                   | `COOKIE_SAMESITE=lax`                                       | Same site (ports are ignored), works out of the box                                                                                                            |
+| **Recommended in production**: the frontend host proxies `/api/*` to this API (see SlotsyncWeb `vercel.json`) | `COOKIE_SAMESITE=lax`, frontend leaves `VITE_API_URL` empty | Browser sees one origin: no third-party-cookie problems                                                                                                        |
+| Direct cross-site calls (e.g. `x.vercel.app` to `y.onrender.com`)                                             | `COOKIE_SAMESITE=none`, `CORS_ORIGINS=<frontend origin>`    | Needs HTTPS. Safari, Brave and strict-mode Firefox block third-party cookies, so login can silently fail for those users. A custom shared domain also fixes it |
+
+## Deploying (free tier)
+
+1. **Database**: create a free [Turso](https://turso.tech) database. Note its `libsql://...` URL and create a read-write auth token.
+2. **Host**: create a Render _Web Service_ from this repo (the `render.yaml` blueprint does it for you).
+3. Set `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` and `CORS_ORIGINS` (your frontend URL) in the Render dashboard. `NODE_ENV=production` is already set.
+4. On first boot the server applies migrations automatically. Create the first admin once from a shell with `ADMIN_EMAIL` and `ADMIN_PASSWORD` set: `npm run build && npm run seed:admin:prod`.
+5. Deploy **SlotsyncWeb** and point it at this API (see that repository's README).
+
+A `Dockerfile` is included as an alternative (not yet tested). See `docs/limitations.md` for free-tier caveats.
+
+## Project layout
 
 ```text
 src/
-├── app.ts                 # Express application configuration & base routes
-├── server.ts              # HTTP server entrypoint
-├── config/                # Environment and app configuration
-├── db/                    # libSQL client and transaction management
-├── lib/                   # Shared utilities (errors, time helpers)
-├── middleware/            # Auth, rate limiting, error handling, request ID
-└── modules/
-    ├── admin/             # Platform administration & approvals
-    ├── auth/              # Authentication & session management
-    ├── availability/      # Consultant availability computation
-    ├── bookings/          # Slot reservations & double-booking prevention
-    ├── consultants/       # Consultant profiles, services & schedules
-    ├── services/          # Service definitions (duration, pricing, buffer)
-    └── users/             # User accounts & profile management
+  app.ts, server.ts      app factory (testable) and process entrypoint
+  config/ db/            env validation, libSQL client, transactions, migration runner
+  middleware/            auth, permissions (RBAC), errors, rate limit, origin check, request id
+  modules/               auth, users, consultants (applications), admin
+  scripts/               migrate, seed:admin
+migrations/              plain .sql files, applied in order and recorded
+tests/integration/       API tests
 ```
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js (>= 22.0.0)
-- npm (>= 10.0.0)
-
-### Installation
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/omkarswami20/SlotSyncAPI.git
-   cd SlotSyncAPI
-   ```
-
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-
-3. Setup environment variables:
-   ```bash
-   cp .env.example .env
-   ```
-
-4. Start development server:
-   ```bash
-   npm run dev
-   ```
-
-The API will be available at `http://localhost:3000`.
-
----
-
-## Available Scripts
-
-- `npm run dev` - Start development server with file watching (`tsx watch`)
-- `npm run build` - Compile TypeScript to `dist/`
-- `npm start` - Run production build
-- `npm run typecheck` - Run TypeScript compiler check without emitting files
-- `npm run lint` - Lint codebase using ESLint
-- `npm run format` - Format files using Prettier
-
----
-
-## API Endpoints (Health Check)
-
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/health` | Returns server health status |
-
----
 
 ## License
 

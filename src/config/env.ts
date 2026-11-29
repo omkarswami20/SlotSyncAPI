@@ -1,0 +1,34 @@
+import { z } from 'zod';
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(3000),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  TURSO_DATABASE_URL: z.string().min(1).default('file:./data/local.db'),
+  TURSO_AUTH_TOKEN: z.string().optional(),
+  // Comma separated list of frontend origins allowed to call this API from a browser (CORS),
+  // e.g. http://localhost:5173,https://slotsync-web.vercel.app
+  CORS_ORIGINS: z.string().default(''),
+  // Session cookie SameSite. Use "lax" when frontend and API are the same site (localhost, or
+  // a reverse proxy). Use "none" only when they are on different sites (needs HTTPS).
+  COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+  SESSION_TTL_HOURS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(24 * 7),
+  // Used only by `npm run seed:admin`
+  ADMIN_EMAIL: z.string().email().optional(),
+  ADMIN_PASSWORD: z.string().min(8).optional(),
+});
+
+export type Env = z.infer<typeof schema>;
+
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  const parsed = schema.safeParse(source);
+  if (!parsed.success) {
+    const details = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    throw new Error(`Invalid environment configuration: ${details}`);
+  }
+  return parsed.data;
+}

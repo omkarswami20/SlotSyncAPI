@@ -1,11 +1,40 @@
-import app from './app.ts';
+import { pino } from 'pino';
+import { createApp } from './app.ts';
+import { loadEnv } from './config/env.ts';
+import { createDb } from './db/client.ts';
+import { runMigrations } from './db/migrate.ts';
 
-const port = Number(process.env.PORT ?? 3000);
+const env = loadEnv();
+const logger = pino({
+  level: env.LOG_LEVEL,
+  redact: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'],
+  ...(env.NODE_ENV === 'development'
+    ? { transport: { target: 'pino-pretty', options: { colorize: true } } }
+    : {}),
+});
 
-app.listen(port, (error) => {
+const db = createDb(env);
+const applied = await runMigrations(db);
+if (applied.length > 0) logger.info({ applied }, 'Applied migrations');
+
+const app = createApp({ db, env, logger });
+
+const server = app.listen(env.PORT, (error) => {
   if (error) {
-    console.error('Failed to start server:', error);
+    logger.fatal({ err: error }, 'Failed to start server');
     process.exit(1);
   }
-  console.log(`SlotSync API listening on http://localhost:${port}`);
+  logger.info(`SlotSync listening on http://localhost:${env.PORT}`);
 });
+
+// Graceful shutdown: stop accepting connections, finish in-flight requests, close the DB.
+function shutdown(signal: string) {
+  logger.info({ signal }, 'Shutting down');
+  server.close(() => {
+    db.close();
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 10_000).unref();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

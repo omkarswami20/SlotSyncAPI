@@ -1,0 +1,28 @@
+import { z } from 'zod';
+
+const email = z.string().trim().toLowerCase().email('Enter a valid email address.').max(254);
+
+const password = z
+  .string()
+  .min(8, 'Password must be at least 8 characters.')
+  .max(128, 'Password is too long.');
+
+export const registerSchema = z.object({
+  fullName: z.string().trim().min(2, 'Enter your full name.').max(80),
+  email,
+  password,
+});
+
+export const loginSchema = z.object({
+  email,
+  password: z.string().min(1, 'Enter your password.').max(128),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: password,
+});
+
+export const updateProfileSchema = z.object({
+  fullName: z.string().trim().min(2).max(80),
+});

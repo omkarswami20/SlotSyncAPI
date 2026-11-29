@@ -1,0 +1,26 @@
+# Render Blueprint: create a Web Service from this repo with one click.
+# Docs: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: slotsync
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: NODE_ENV
+        value: production
+      - key: TURSO_DATABASE_URL
+        sync: false # set in the Render dashboard: libsql://<db>-<org>.turso.io
+      - key: TURSO_AUTH_TOKEN
+        sync: false # set in the Render dashboard: a read-write token for the production DB
+      - key: SESSION_TTL_HOURS
+        value: 168
+      - key: CORS_ORIGINS
+        sync: false # the deployed frontend origin, e.g. https://slotsync-web.vercel.app
+      - key: COOKIE_SAMESITE
+        value: lax # use "none" ONLY if the frontend calls this API directly from another site
