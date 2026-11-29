@@ -54,6 +54,15 @@ export function createApp({ db, env, logger }: AppDeps): Express {
       logger,
       genReqId: (req) => (req as express.Request).requestId,
       autoLogging: { ignore: (req) => req.url === '/health' },
+      // One short line per request: no headers (they are noisy and can hold cookies).
+      serializers: {
+        req: (req) => ({ id: req.id, method: req.method, url: req.url }),
+        res: (res) => ({ statusCode: res.statusCode }),
+      },
+      customLogLevel: (_req, res, err) =>
+        err || res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info',
+      customSuccessMessage: (req, res, ms) => `${req.method} ${req.url} ${res.statusCode} ${ms}ms`,
+      customErrorMessage: (req, res) => `${req.method} ${req.url} ${res.statusCode} failed`,
     }),
   );
   app.use(

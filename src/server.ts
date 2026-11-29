@@ -9,7 +9,13 @@ const logger = pino({
   level: env.LOG_LEVEL,
   redact: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'],
   ...(env.NODE_ENV === 'development'
-    ? { transport: { target: 'pino-pretty', options: { colorize: true } } }
+    ? {
+        transport: {
+          target: 'pino-pretty',
+          // Dev: one line per request. Request details stay in the JSON logs used in production.
+          options: { colorize: true, ignore: 'pid,hostname,req,res,responseTime' },
+        },
+      }
     : {}),
 });
 
