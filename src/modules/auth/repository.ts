@@ -1,5 +1,10 @@
 import type { Db } from '../../db/client.ts';
-import type { Role } from '../../lib/types.ts';
+import { ROLES, type AuthUser, type Role } from '../../common/types.ts';
+
+export interface SessionRecord {
+  expiresAt: number;
+  user: AuthUser;
+}
 
 export function createAuthRepository(db: Db) {
   return {
@@ -10,6 +15,8 @@ export function createAuthRepository(db: Db) {
       passwordHash: string;
       fullName: string;
       role: Role;
+      /** When given, the first session is created in the same atomic batch. */
+      session?: { hash: string; expiresAt: number };
     }): Promise<void> {
       const now = Date.now();
       await db.batch(
@@ -23,6 +30,15 @@ export function createAuthRepository(db: Db) {
             sql: 'INSERT INTO user_roles (user_id, role) VALUES (?, ?)',
             args: [input.id, input.role],
           },
+          ...(input.session
+            ? [
+                {
+                  sql: `INSERT INTO sessions (id_hash, user_id, expires_at, created_at)
+                        VALUES (?, ?, ?, ?)`,
+                  args: [input.session.hash, input.id, input.session.expiresAt, now],
+                },
+              ]
+            : []),
         ],
         'write',
       );
@@ -35,14 +51,29 @@ export function createAuthRepository(db: Db) {
       });
     },
 
-    async findSession(hash: string): Promise<{ userId: string; expiresAt: number } | null> {
+    /** One query: the session, its user and the user's roles. */
+    async findSession(hash: string): Promise<SessionRecord | null> {
       const res = await db.execute({
-        sql: 'SELECT user_id, expires_at FROM sessions WHERE id_hash = ?',
+        sql: `SELECT s.expires_at, u.id, u.email, u.full_name, u.status,
+                     COALESCE((SELECT group_concat(role) FROM user_roles WHERE user_id = u.id), '') AS roles
+              FROM sessions s JOIN users u ON u.id = s.user_id
+              WHERE s.id_hash = ?`,
         args: [hash],
       });
       const row = res.rows[0];
       if (!row) return null;
-      return { userId: String(row.user_id), expiresAt: Number(row.expires_at) };
+      return {
+        expiresAt: Number(row.expires_at),
+        user: {
+          id: String(row.id),
+          email: String(row.email),
+          fullName: String(row.full_name),
+          status: row.status === 'suspended' ? 'suspended' : 'active',
+          roles: String(row.roles)
+            .split(',')
+            .filter((r): r is Role => (ROLES as readonly string[]).includes(r)),
+        },
+      };
     },
 
     async deleteSession(hash: string): Promise<void> {
@@ -60,8 +91,12 @@ export function createAuthRepository(db: Db) {
       }
     },
 
-    async deleteExpiredSessions(): Promise<void> {
-      await db.execute({ sql: 'DELETE FROM sessions WHERE expires_at < ?', args: [Date.now()] });
+    async deleteExpiredSessions(): Promise<number> {
+      const res = await db.execute({
+        sql: 'DELETE FROM sessions WHERE expires_at < ?',
+        args: [Date.now()],
+      });
+      return res.rowsAffected;
     },
   };
 }

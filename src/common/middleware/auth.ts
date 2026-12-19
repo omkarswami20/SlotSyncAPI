@@ -1,10 +1,15 @@
 import type { RequestHandler } from 'express';
-import { forbidden, unauthorized } from '../lib/errors.ts';
-import type { AuthService } from '../modules/auth/service.ts';
+import { forbidden, unauthorized } from '../errors.ts';
+import type { AuthUser } from '../types.ts';
 
 export const SESSION_COOKIE = 'sid';
 
-export function createAuthMiddleware(auth: AuthService): { requireAuth: RequestHandler } {
+/** The only thing this middleware needs from the auth module (keeps common/ free of features). */
+export interface SessionResolver {
+  resolveSession(token: string): Promise<{ user: AuthUser; hash: string } | null>;
+}
+
+export function createAuthMiddleware(auth: SessionResolver): { requireAuth: RequestHandler } {
   const requireAuth: RequestHandler = async (req, _res, next) => {
     const token = req.cookies?.[SESSION_COOKIE] as string | undefined;
     if (!token) return next(unauthorized());

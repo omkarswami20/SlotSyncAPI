@@ -1,21 +1,27 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import argon2 from 'argon2';
-import { AppError, conflict } from '../../lib/errors.ts';
-import type { AuthUser } from '../../lib/types.ts';
+import { AppError, conflict } from '../../common/errors.ts';
+import type { AuthUser } from '../../common/types.ts';
 import type { AuthRepository } from './repository.ts';
-import type { UserRepository } from '../users/repository.ts';
+import type { UserService } from '../users/service.ts';
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 // Verified against when the email is unknown, so timing does not reveal which emails exist.
 const DUMMY_HASH = argon2.hash('not-a-real-password');
 
+export interface NewSession {
+  token: string;
+  user: AuthUser;
+  expiresAt: number;
+}
+
 export interface AuthService {
-  register(input: { fullName: string; email: string; password: string }): Promise<AuthUser>;
-  login(input: {
-    email: string;
-    password: string;
-  }): Promise<{ token: string; user: AuthUser; expiresAt: number }>;
+  /** Creates the account and its first session in one atomic step. */
+  register(input: { fullName: string; email: string; password: string }): Promise<NewSession>;
+  login(input: { email: string; password: string }): Promise<NewSession>;
+  updateProfile(userId: string, fullName: string): Promise<void>;
+  pruneExpiredSessions(): Promise<number>;
   logout(token: string): Promise<void>;
   resolveSession(token: string): Promise<{ user: AuthUser; hash: string } | null>;
   changePassword(user: AuthUser, keepHash: string, current: string, next: string): Promise<void>;
@@ -24,13 +30,17 @@ export interface AuthService {
 
 export function createAuthService(
   auth: AuthRepository,
-  users: UserRepository,
+  users: UserService,
   opts: { sessionTtlMs: number },
 ): AuthService {
-  async function issueSession(userId: string) {
+  const newToken = () => {
     const token = randomBytes(32).toString('base64url');
-    const expiresAt = Date.now() + opts.sessionTtlMs;
-    await auth.createSession(hashToken(token), userId, expiresAt);
+    return { token, hash: hashToken(token), expiresAt: Date.now() + opts.sessionTtlMs };
+  };
+
+  async function issueSession(userId: string) {
+    const { token, hash, expiresAt } = newToken();
+    await auth.createSession(hash, userId, expiresAt);
     return { token, expiresAt };
   }
 
@@ -41,9 +51,18 @@ export function createAuthService(
       }
       const id = randomUUID();
       const passwordHash = await argon2.hash(password);
+      const { token, hash, expiresAt } = newToken();
       try {
         // Everyone starts as a customer. Consultant and admin are granted later, never self-selected.
-        await auth.createUser({ id, email, passwordHash, fullName, role: 'customer' });
+        // Account, role and first session are written in one atomic batch.
+        await auth.createUser({
+          id,
+          email,
+          passwordHash,
+          fullName,
+          role: 'customer',
+          session: { hash, expiresAt },
+        });
       } catch (err) {
         // Two simultaneous signups with one email: the UNIQUE constraint is the last line of defence.
         if (err instanceof Error && /UNIQUE/i.test(err.message)) {
@@ -53,7 +72,7 @@ export function createAuthService(
       }
       const created = await users.findById(id);
       if (!created) throw new AppError(500, 'INTERNAL_ERROR', 'Could not create account.');
-      return created.user;
+      return { token, expiresAt, user: created.user };
     },
 
     async login({ email, password }) {
@@ -82,10 +101,11 @@ export function createAuthService(
         await auth.deleteSession(hash);
         return null;
       }
-      const found = await users.findById(session.userId);
-      if (!found) return null;
-      return { user: found.user, hash };
+      return { user: session.user, hash };
     },
+
+    updateProfile: (userId, fullName) => users.updateName(userId, fullName),
+    pruneExpiredSessions: () => auth.deleteExpiredSessions(),
 
     async changePassword(user, keepHash, current, next) {
       const found = await users.findById(user.id);

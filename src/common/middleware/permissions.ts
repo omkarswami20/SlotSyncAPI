@@ -1,6 +1,6 @@
 import type { RequestHandler } from 'express';
-import { forbidden, unauthorized } from '../lib/errors.ts';
-import type { Role } from '../lib/types.ts';
+import { forbidden, unauthorized } from '../errors.ts';
+import type { Role } from '../types.ts';
 
 export type Permission =
   | 'me:read'
@@ -11,7 +11,13 @@ export type Permission =
   | 'consultant_application:review'
   | 'users:list'
   | 'users:suspend'
-  | 'users:manage_roles';
+  | 'users:manage_roles'
+  | 'catalog:read'
+  | 'service:manage'
+  | 'availability:manage'
+  | 'booking:create'
+  | 'booking:read_own'
+  | 'booking:cancel';
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   customer: [
@@ -20,8 +26,23 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'password:change',
     'consultant_application:create',
     'consultant_application:read_own',
+    'catalog:read',
+    'booking:create',
+    'booking:read_own',
+    'booking:cancel',
   ],
-  consultant: ['me:read', 'me:update', 'password:change', 'consultant_application:read_own'],
+  consultant: [
+    'me:read',
+    'me:update',
+    'password:change',
+    'consultant_application:read_own',
+    'catalog:read',
+    'service:manage',
+    'availability:manage',
+    'booking:create', // a consultant may also book other consultants
+    'booking:read_own',
+    'booking:cancel',
+  ],
   admin: [
     'me:read',
     'me:update',

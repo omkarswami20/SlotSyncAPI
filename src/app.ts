@@ -5,22 +5,14 @@ import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import type { Logger } from 'pino';
 import type { Env } from './config/env.ts';
+import { loadModules, startJobs, type AppModule } from './core/plugin.ts';
 import type { Db } from './db/client.ts';
-import { createDocsRouter } from './docs/router.ts';
-import { createAuthMiddleware } from './middleware/auth.ts';
-import { createErrorHandler } from './middleware/errorHandler.ts';
-import { notFoundHandler } from './middleware/notFound.ts';
-import { originCheck } from './middleware/originCheck.ts';
-import { createLimiters } from './middleware/rateLimit.ts';
-import { requestId } from './middleware/requestId.ts';
-import { createAdminRouter } from './modules/admin/routes.ts';
-import { createAdminService } from './modules/admin/service.ts';
-import { createAuthRepository } from './modules/auth/repository.ts';
-import { createAuthRouter } from './modules/auth/routes.ts';
-import { createAuthService } from './modules/auth/service.ts';
-import { createApplicationRepository } from './modules/consultants/repository.ts';
-import { createConsultantApplicationRouter } from './modules/consultants/routes.ts';
-import { createUserRepository } from './modules/users/repository.ts';
+import { createDocsRouter } from './openapi/router.ts';
+import { createErrorHandler } from './common/middleware/errorHandler.ts';
+import { notFoundHandler } from './common/middleware/notFound.ts';
+import { originCheck } from './common/middleware/originCheck.ts';
+import { createLimiters } from './common/middleware/rateLimit.ts';
+import { requestId } from './common/middleware/requestId.ts';
 
 /** Express rewrites req.url inside mounted routers; originalUrl keeps the full path for logs. */
 const fullUrl = (req: { url?: string }) => (req as express.Request).originalUrl ?? req.url ?? '';
@@ -29,9 +21,17 @@ export interface AppDeps {
   db: Db;
   env: Env;
   logger: Logger;
+  /** Feature plugins to set up and mount under /api/v1. */
+  modules: AppModule[];
 }
 
-export function createApp({ db, env, logger }: AppDeps): Express {
+export interface CreatedApp {
+  app: Express;
+  /** Starts background jobs (session pruning, ...). Returns a function that stops them. */
+  startJobs: () => () => void;
+}
+
+export function createApp({ db, env, logger, modules }: AppDeps): CreatedApp {
   const app = express();
   const isProduction = env.NODE_ENV === 'production';
   const corsOrigins = env.CORS_ORIGINS.split(',')
@@ -42,14 +42,6 @@ export function createApp({ db, env, logger }: AppDeps): Express {
   if (isProduction) app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
-  // Wiring (small manual dependency injection)
-  const users = createUserRepository(db);
-  const authRepo = createAuthRepository(db);
-  const applications = createApplicationRepository(db);
-  const sessionTtlMs = env.SESSION_TTL_HOURS * 60 * 60 * 1000;
-  const authService = createAuthService(authRepo, users, { sessionTtlMs });
-  const adminService = createAdminService({ db, users, auth: authRepo, applications });
-  const { requireAuth } = createAuthMiddleware(authService);
   const limiters = createLimiters(env.NODE_ENV !== 'test');
 
   app.use(requestId);
@@ -105,7 +97,10 @@ export function createApp({ db, env, logger }: AppDeps): Express {
   }
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
-  app.use('/api', originCheck(corsOrigins));
+  app.use(
+    '/api',
+    originCheck(corsOrigins, { requireOriginWithCookie: env.COOKIE_SAMESITE === 'none' }),
+  );
 
   // Health and readiness
   app.get('/health', (_req, res) => {
@@ -123,23 +118,8 @@ export function createApp({ db, env, logger }: AppDeps): Express {
 
   // API
   const v1 = express.Router();
-  v1.use(
-    '/auth',
-    createAuthRouter({
-      auth: authService,
-      users,
-      requireAuth,
-      limiters,
-      isProduction,
-      sessionTtlMs,
-      sameSite: env.COOKIE_SAMESITE,
-    }),
-  );
-  v1.use(
-    '/consultant-applications',
-    createConsultantApplicationRouter({ applications, requireAuth }),
-  );
-  v1.use('/admin', createAdminRouter({ admin: adminService, users, applications, requireAuth }));
+  const { mounted, jobs } = loadModules(modules, { db, env, logger, isProduction, limiters });
+  for (const { path, router } of mounted) v1.use(path, router);
   app.use('/api/v1', v1);
   app.use('/api', notFoundHandler);
 
@@ -155,5 +135,5 @@ export function createApp({ db, env, logger }: AppDeps): Express {
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));
-  return app;
+  return { app, startJobs: () => startJobs(jobs, logger) };
 }

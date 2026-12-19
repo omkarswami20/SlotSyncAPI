@@ -1,26 +1,21 @@
 import { Router, type RequestHandler } from 'express';
-import { unauthorized } from '../../lib/errors.ts';
-import { requirePermission } from '../../middleware/permissions.ts';
-import type { ApplicationRepository } from '../consultants/repository.ts';
-import type { UserRepository } from '../users/repository.ts';
+import { unauthorized } from '../../common/errors.ts';
+import { requirePermission } from '../../common/middleware/permissions.ts';
 import { applicationsQuery, idParam, listUsersQuery } from './schemas.ts';
 import type { AdminService } from './service.ts';
 
 interface Deps {
   admin: AdminService;
-  users: UserRepository;
-  applications: ApplicationRepository;
   requireAuth: RequestHandler;
 }
 
-export function createAdminRouter({ admin, users, applications, requireAuth }: Deps): Router {
+export function createAdminRouter({ admin, requireAuth }: Deps): Router {
   const router = Router();
   router.use(requireAuth);
 
   router.get('/users', requirePermission('users:list'), async (req, res) => {
     const { page, limit } = listUsersQuery.parse(req.query);
-    const { users: rows, total } = await users.list(limit, (page - 1) * limit);
-    res.json({ users: rows, page, limit, total });
+    res.json(await admin.listUsers(page, limit));
   });
 
   router.post('/users/:id/suspend', requirePermission('users:suspend'), async (req, res) => {
@@ -41,7 +36,7 @@ export function createAdminRouter({ admin, users, applications, requireAuth }: D
     requirePermission('consultant_application:review'),
     async (req, res) => {
       const { status } = applicationsQuery.parse(req.query);
-      res.json({ applications: await applications.list(status) });
+      res.json({ applications: await admin.listApplications(status) });
     },
   );
 

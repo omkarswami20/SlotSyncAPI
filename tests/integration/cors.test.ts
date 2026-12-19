@@ -52,3 +52,29 @@ describe('CORS for the separate frontend', () => {
       .expect(403);
   });
 });
+
+describe('SameSite=None mode (cross-site cookies)', () => {
+  let strict: TestContext;
+  beforeAll(async () => {
+    strict = await createTestContext({ CORS_ORIGINS: WEB, COOKIE_SAMESITE: 'none' });
+  });
+  afterAll(async () => {
+    await strict.cleanup();
+  });
+
+  it('rejects a state-changing request that carries a cookie but no Origin', async () => {
+    await request(strict.app).post('/api/v1/auth/logout').set('Cookie', 'sid=whatever').expect(403);
+  });
+
+  it('still accepts cookie-less requests without Origin and cookie requests from the allowed origin', async () => {
+    await request(strict.app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'nobody@example.com', password: 'Passw0rd!long' })
+      .expect(401);
+    await request(strict.app)
+      .post('/api/v1/auth/logout')
+      .set('Origin', WEB)
+      .set('Cookie', 'sid=whatever')
+      .expect(204);
+  });
+});

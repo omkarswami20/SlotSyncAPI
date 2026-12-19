@@ -3,6 +3,7 @@ import { createApp } from './app.ts';
 import { loadEnv } from './config/env.ts';
 import { createDb } from './db/client.ts';
 import { runMigrations } from './db/migrate.ts';
+import { modules } from './modules/index.ts';
 
 const env = loadEnv();
 const logger = pino({
@@ -23,7 +24,9 @@ const db = createDb(env);
 const applied = await runMigrations(db);
 if (applied.length > 0) logger.info(`Applied migrations: ${applied.join(', ')}`);
 
-const app = createApp({ db, env, logger });
+const { app, startJobs } = createApp({ db, env, logger, modules });
+
+const stopJobs = startJobs();
 
 const server = app.listen(env.PORT, (error) => {
   if (error) {
@@ -47,6 +50,7 @@ const server = app.listen(env.PORT, (error) => {
 // Graceful shutdown: stop accepting connections, finish in-flight requests, close the DB.
 function shutdown(signal: string) {
   logger.info({ signal }, 'Shutting down');
+  stopJobs();
   server.close(() => {
     db.close();
     process.exit(0);

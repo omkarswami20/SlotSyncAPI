@@ -9,9 +9,10 @@ import { createApp } from '../src/app.ts';
 import { loadEnv } from '../src/config/env.ts';
 import { createDb, type Db } from '../src/db/client.ts';
 import { runMigrations } from '../src/db/migrate.ts';
+import { modules } from '../src/modules/index.ts';
 
 export interface TestContext {
-  app: ReturnType<typeof createApp>;
+  app: ReturnType<typeof createApp>['app'];
   db: Db;
   cleanup: () => Promise<void>;
 }
@@ -30,7 +31,7 @@ export async function createTestContext(
   });
   const db = createDb(env);
   await runMigrations(db);
-  const app = createApp({ db, env, logger: pino({ level: 'silent' }) });
+  const { app } = createApp({ db, env, logger: pino({ level: 'silent' }), modules });
   return {
     app,
     db,
@@ -73,4 +74,21 @@ export async function loggedInAdmin(ctx: TestContext, email = 'admin@example.com
   const agent = request.agent(ctx.app);
   await agent.post('/api/v1/auth/login').send({ email, password }).expect(200);
   return { agent, id };
+}
+
+/** A signed-up user whose consultant application an admin has approved. */
+export async function approvedConsultant(ctx: TestContext, email: string) {
+  const { agent, user } = await signedUpAgent(ctx, email);
+  const created = await agent
+    .post('/api/v1/consultant-applications')
+    .send({
+      headline: 'Senior career coach',
+      bio: 'Ten years of helping engineers plan their careers and prepare for interviews.',
+    })
+    .expect(201);
+  const { agent: admin } = await loggedInAdmin(ctx, `admin-for-${email}`);
+  await admin
+    .post(`/api/v1/admin/consultant-applications/${created.body.application.id}/approve`)
+    .expect(204);
+  return { agent, id: user.id };
 }

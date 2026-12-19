@@ -1,5 +1,5 @@
 import type { Db } from '../../db/client.ts';
-import { ROLES, type AuthUser, type Role } from '../../lib/types.ts';
+import { ROLES, type AuthUser, type Role } from '../../common/types.ts';
 
 interface UserRow {
   id: string;

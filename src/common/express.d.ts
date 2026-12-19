@@ -1,4 +1,4 @@
-import type { AuthUser } from '../lib/types.ts';
+import type { AuthUser } from './types.ts';
 
 declare module 'express-serve-static-core' {
   interface Request {

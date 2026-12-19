@@ -1,8 +1,7 @@
 import { Router, type CookieOptions, type RequestHandler } from 'express';
-import { unauthorized } from '../../lib/errors.ts';
-import { SESSION_COOKIE } from '../../middleware/auth.ts';
-import { requirePermission } from '../../middleware/permissions.ts';
-import type { UserRepository } from '../users/repository.ts';
+import { unauthorized } from '../../common/errors.ts';
+import { SESSION_COOKIE } from '../../common/middleware/auth.ts';
+import { requirePermission } from '../../common/middleware/permissions.ts';
 import {
   changePasswordSchema,
   loginSchema,
@@ -13,7 +12,6 @@ import type { AuthService } from './service.ts';
 
 interface Deps {
   auth: AuthService;
-  users: UserRepository;
   requireAuth: RequestHandler;
   limiters: { login: RequestHandler; register: RequestHandler };
   isProduction: boolean;
@@ -23,7 +21,6 @@ interface Deps {
 
 export function createAuthRouter({
   auth,
-  users,
   requireAuth,
   limiters,
   isProduction,
@@ -43,8 +40,7 @@ export function createAuthRouter({
 
   router.post('/register', limiters.register, async (req, res) => {
     const input = registerSchema.parse(req.body);
-    await auth.register(input);
-    const session = await auth.login({ email: input.email, password: input.password });
+    const session = await auth.register(input);
     res.cookie(SESSION_COOKIE, session.token, cookieOptions);
     res.status(201).json({ user: session.user });
   });
@@ -71,7 +67,7 @@ export function createAuthRouter({
   router.patch('/me', requireAuth, requirePermission('me:update'), async (req, res) => {
     if (!req.user) throw unauthorized();
     const { fullName } = updateProfileSchema.parse(req.body);
-    await users.updateName(req.user.id, fullName);
+    await auth.updateProfile(req.user.id, fullName);
     res.json({ user: { ...req.user, fullName } });
   });
 

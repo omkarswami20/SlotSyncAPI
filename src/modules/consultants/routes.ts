@@ -1,12 +1,11 @@
-import { randomUUID } from 'node:crypto';
 import { Router, type RequestHandler } from 'express';
-import { conflict, unauthorized } from '../../lib/errors.ts';
-import { requirePermission } from '../../middleware/permissions.ts';
-import type { ApplicationRepository } from './repository.ts';
+import { unauthorized } from '../../common/errors.ts';
+import { requirePermission } from '../../common/middleware/permissions.ts';
 import { applicationSchema } from './schemas.ts';
+import type { ApplicationService } from './service.ts';
 
 interface Deps {
-  applications: ApplicationRepository;
+  applications: ApplicationService;
   requireAuth: RequestHandler;
 }
 
@@ -21,18 +20,7 @@ export function createConsultantApplicationRouter({ applications, requireAuth }:
     async (req, res) => {
       if (!req.user) throw unauthorized();
       const input = applicationSchema.parse(req.body);
-      const id = randomUUID();
-      try {
-        await applications.create({ id, userId: req.user.id, ...input });
-      } catch (err) {
-        // Partial unique index: only one pending application per user.
-        if (err instanceof Error && /UNIQUE/i.test(err.message)) {
-          throw conflict('APPLICATION_PENDING', 'You already have an application under review.');
-        }
-        throw err;
-      }
-      const created = await applications.findById(id);
-      res.status(201).json({ application: created });
+      res.status(201).json({ application: await applications.apply(req.user.id, input) });
     },
   );
 
