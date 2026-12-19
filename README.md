@@ -1,8 +1,14 @@
 # SlotsyncApi
 
-The backend of SlotSync: a JSON REST API (Node.js, Express 5, TypeScript, libSQL/SQLite).
+The backend of SlotSync, a consultant booking platform: a JSON REST API (Node.js, Express 5, TypeScript, libSQL/SQLite).
 The web app lives in its own repository, **SlotsyncWeb** (React, Redux Toolkit Query), and calls this API across origins using CORS and cookies.
-It implements accounts and access control, consultant onboarding, and the **booking engine** (services, weekly availability in the consultant's time zone, slot generation and double-booking protection).
+
+**What it does:** customers sign up, browse consultants and book a free time slot; consultants publish services and weekly working hours in their own time zone; admins approve who becomes a consultant. The interesting parts are the **time zone aware slot generation** and a **double-booking guard enforced by the database**, not just by application code.
+
+```text
+Customer ──► browse catalog ──► list free slots ──► book ──► cancel (frees the slot)
+Consultant ─► apply ─► admin approves ─► set time zone + weekly hours + services
+```
 
 ## What works today
 
@@ -58,12 +64,15 @@ Then start **SlotsyncWeb** (`npm run dev` there, http://localhost:5173). The def
 | :----------------------------------- | :---------------------------------------------------------------- |
 | `npm run dev`                        | Start with file watching                                          |
 | `npm test`                           | Run all tests (uses a throwaway local SQLite file)                |
-| `npm run typecheck` / `npm run lint` | Static checks                                                     |
+| `npm run typecheck` / `npm run lint` | Static checks (lint also enforces the module layering rules)      |
+| `npm run format`                     | Format with Prettier                                              |
 | `npm run build` / `npm start`        | Compile to `dist/` and run it                                     |
 | `npm run migrate`                    | Apply pending SQL migrations in `migrations/`                     |
 | `npm run seed:admin`                 | Create or promote the admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` |
 
 ## API (`/api/v1`)
+
+Interactive docs with request examples: `/docs` (Swagger UI) and `/openapi.json`.
 
 | Method      | Path                                                    | Who                  |
 | :---------- | :------------------------------------------------------ | :------------------- |
@@ -73,12 +82,35 @@ Then start **SlotsyncWeb** (`npm run dev` there, http://localhost:5173). The def
 | POST        | `/auth/change-password`                                 | logged in            |
 | POST        | `/consultant-applications`                              | customer             |
 | GET         | `/consultant-applications/mine`                         | customer, consultant |
+| GET         | `/services/catalog`                                     | customer, consultant |
+| GET / POST  | `/services/mine`, `/services`                           | consultant           |
+| DELETE      | `/services/:id` (deactivate)                            | consultant           |
+| GET / PUT   | `/availability/mine`                                    | consultant           |
+| GET         | `/bookings/slots?consultantId=&serviceId=&from=&to=`    | customer, consultant |
+| POST        | `/bookings`                                             | customer, consultant |
+| GET         | `/bookings` (my bookings, either side)                  | customer, consultant |
+| POST        | `/bookings/:id/cancel`                                  | the two parties      |
 | GET         | `/admin/users?page=&limit=`                             | admin                |
 | POST        | `/admin/users/:id/suspend`, `/unsuspend`                | admin                |
 | GET         | `/admin/consultant-applications?status=`                | admin                |
 | POST        | `/admin/consultant-applications/:id/approve`, `/reject` | admin                |
 
-Status codes: `401` not logged in, `403` wrong role or suspended, `404` unknown, `409` conflict (duplicate email, already reviewed), `400` validation.
+Status codes: `401` not logged in, `403` wrong role or suspended, `404` unknown (or not yours), `400` validation, `409` conflict (duplicate email, already reviewed, `SLOT_TAKEN`, `ALREADY_CANCELLED`), `422` `INVALID_SLOT` (not a slot the server offers).
+
+### How a booking works
+
+```text
+1. consultant  PUT  /availability/mine   { "timezone": "Asia/Kolkata",
+                                           "rules": [{ "weekday": 1, "start": "09:00", "end": "13:00" }] }
+2. consultant  POST /services            { "name": "Career call", "durationMinutes": 60 }
+3. customer    GET  /services/catalog                          -> consultants and their services
+4. customer    GET  /bookings/slots?consultantId=..&serviceId=..&from=2026-12-21&to=2026-12-27
+                                                               -> [{ "startAt": "2026-12-21T03:30:00.000Z", ... }]
+5. customer    POST /bookings          { "serviceId": "..", "startAt": "2026-12-21T03:30:00.000Z" }
+6. either side POST /bookings/:id/cancel                       -> the slot is free again
+```
+
+All times in requests and responses are ISO 8601 **UTC**. The `from` / `to` dates are calendar dates in the consultant's time zone (at most 31 days). Weekdays are `0` (Sunday) to `6`. If two people book the same slot at the same moment, exactly one gets `201` and the other `409 SLOT_TAKEN`. The reasoning is in `docs/booking-design.md`.
 
 Errors always look like:
 
@@ -130,6 +162,26 @@ tests/unit/              time zones, slot generation, plugin loader
 tests/integration/       API tests
 docs/                    architecture, booking design, limitations
 ```
+
+## Adding a feature module
+
+1. Create `src/modules/<name>/` with `routes.ts`, `service.ts`, `repository.ts`, `schemas.ts` as needed, and an `index.ts` that exports an `AppModule`:
+
+   ```ts
+   export const thingsModule: AppModule = {
+     name: 'things',
+     path: '/things', // mounted at /api/v1/things when setup returns a router
+     setup(ctx) {
+       const things = createThingService(createThingRepository(ctx.db));
+       ctx.provide('things', things); // share with later modules (declare the key with `declare module`)
+       return createThingsRouter({ things, requireAuth: ctx.use('requireAuth') });
+     },
+   };
+   ```
+
+2. Add it to the list in `src/modules/index.ts`, **after** the modules it uses (`ctx.use` fails at startup otherwise).
+3. Keep to the layering: routes call services, services call repositories, and other modules are used only through their service. Lint fails the build if you break this.
+4. Add a migration in `migrations/`, the endpoints to `src/openapi/openapi.ts`, and tests.
 
 ## License
 
