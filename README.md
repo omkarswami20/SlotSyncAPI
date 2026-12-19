@@ -21,6 +21,16 @@ This repository currently implements the **accounts and access-control foundatio
 - **33 automated integration tests** (Vitest + Supertest) covering auth, RBAC, suspension, CORS, docs and error handling.
 - **Readable logs**: one line per request in development (`POST /api/v1/auth/login 401 96ms`), and the startup log prints the docs, health and CORS settings (never secrets).
 
+## Design decisions
+
+- **Server-side sessions, not JWT.** One browser app talking to its own API: a cookie session can be revoked instantly (suspension, password change) and an `HttpOnly` cookie cannot be read by XSS.
+- **Argon2id for passwords.** It is memory-hard, so GPU cracking of a leaked database is expensive; it is the OWASP-recommended default.
+- **SHA-256 (not Argon2) for session tokens.** Tokens are 256 bits of randomness, so a fast hash is enough. If the database leaks, the attacker gets hashes, not usable cookies.
+- **Approval in one transaction.** Marking the application approved and granting the role either both happen or neither does.
+- **CSRF defence in layers.** `SameSite` cookie, `Origin` check on writes, JSON-only bodies and a CORS allow-list.
+
+More detail in `docs/architecture.md`, `docs/limitations.md` and `docs/interview-guide.md`.
+
 ## Not built yet (planned, see `docs/learning-plan.md`)
 
 Consultant profiles and services, availability and slot calculation, bookings with double-booking protection, Redis.
