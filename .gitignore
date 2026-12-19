@@ -24,3 +24,6 @@ coverage/
 *.swp
 .vscode/*
 !.vscode/extensions.json
+
+# Personal study and career notes (kept locally, not part of the project)
+personal/
