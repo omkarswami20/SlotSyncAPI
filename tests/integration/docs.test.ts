@@ -48,6 +48,16 @@ describe('API documentation', () => {
         'GET /admin/consultant-applications',
         'POST /admin/consultant-applications/{id}/approve',
         'POST /admin/consultant-applications/{id}/reject',
+        'GET /services/catalog',
+        'GET /services/mine',
+        'POST /services',
+        'DELETE /services/{id}',
+        'GET /availability/mine',
+        'PUT /availability/mine',
+        'GET /bookings/slots',
+        'POST /bookings',
+        'GET /bookings',
+        'POST /bookings/{id}/cancel',
       ].sort(),
     );
   });

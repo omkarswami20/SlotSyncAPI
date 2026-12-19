@@ -6,7 +6,10 @@ import {
   registerSchema,
   updateProfileSchema,
 } from '../modules/auth/schemas.ts';
+import { scheduleSchema } from '../modules/availability/schemas.ts';
+import { createBookingSchema } from '../modules/bookings/schemas.ts';
 import { applicationSchema } from '../modules/consultants/schemas.ts';
+import { createServiceSchema } from '../modules/services/schemas.ts';
 
 /**
  * Request body schemas are generated from the same Zod validators the API enforces,
@@ -17,7 +20,9 @@ function fromZod(schema: z.ZodType): Record<string, unknown> {
   delete json.$schema;
   // Drop the very long email regex that Zod emits; `format: email` says the same thing.
   return JSON.parse(
-    JSON.stringify(json, (key, value) => (key === 'pattern' && String(value).includes('@') ? undefined : value)),
+    JSON.stringify(json, (key, value) =>
+      key === 'pattern' && String(value).includes('@') ? undefined : value,
+    ),
   ) as Record<string, unknown>;
 }
 
@@ -47,7 +52,7 @@ export function buildOpenApiSpec(): Record<string, unknown> {
       title: 'SlotSync API',
       version: '0.1.0',
       description: [
-        'REST API for SlotSync: accounts, role-based access control (RBAC) and consultant applications.',
+        'REST API for SlotSync: accounts, role-based access control (RBAC), consultant applications and bookings.',
         '',
         '**Authentication:** call `POST /auth/login` (or `/auth/register`). The server answers with an `HttpOnly` session cookie named `sid`, which the browser sends automatically, so after logging in here you can use *Try it out* on protected endpoints.',
         '',
@@ -55,7 +60,7 @@ export function buildOpenApiSpec(): Record<string, unknown> {
         '',
         '**Errors** always use one format: `{ "error": { "code", "message", "details?", "requestId" } }`.',
         '',
-        'Booking, availability and consultant profiles are not built yet.',
+        "**Booking model:** a consultant sets a weekly schedule in their own IANA time zone and creates services (name + duration). Customers list free slots, then book one. Every instant in requests and responses is ISO 8601 UTC; dates in the slots query are calendar dates in the consultant's time zone. A database constraint makes double booking impossible; losing a race returns `409 SLOT_TAKEN`.",
       ].join('\n'),
     },
     servers: [{ url: '/api/v1', description: 'This server' }],
@@ -63,6 +68,9 @@ export function buildOpenApiSpec(): Record<string, unknown> {
       { name: 'System', description: 'Liveness and readiness' },
       { name: 'Auth', description: 'Sign up, log in, profile and password' },
       { name: 'Consultant applications', description: 'Customers apply to become consultants' },
+      { name: 'Services', description: 'What consultants offer, and the browsable catalog' },
+      { name: 'Availability', description: "A consultant's weekly working hours and time zone" },
+      { name: 'Bookings', description: 'Find free slots, book, list and cancel' },
       { name: 'Admin', description: 'Admin only: users and application review' },
     ],
     paths: {
@@ -98,7 +106,10 @@ export function buildOpenApiSpec(): Record<string, unknown> {
             password: 'Sup3r-Secret-Pass!',
           }),
           responses: {
-            '201': { ...json('UserEnvelope', 'Account created and logged in'), headers: { 'Set-Cookie': { schema: { type: 'string' } } } },
+            '201': {
+              ...json('UserEnvelope', 'Account created and logged in'),
+              headers: { 'Set-Cookie': { schema: { type: 'string' } } },
+            },
             '400': resp('ValidationError'),
             '409': resp('Conflict'),
             '429': resp('RateLimited'),
@@ -111,9 +122,15 @@ export function buildOpenApiSpec(): Record<string, unknown> {
           summary: 'Log in',
           description:
             'Starts a new session. Wrong email and wrong password give the same generic error. Suspended accounts get 403. Rate limited.',
-          requestBody: jsonBody(loginSchema, { email: 'asha@example.com', password: 'Sup3r-Secret-Pass!' }),
+          requestBody: jsonBody(loginSchema, {
+            email: 'asha@example.com',
+            password: 'Sup3r-Secret-Pass!',
+          }),
           responses: {
-            '200': { ...json('UserEnvelope', 'Logged in'), headers: { 'Set-Cookie': { schema: { type: 'string' } } } },
+            '200': {
+              ...json('UserEnvelope', 'Logged in'),
+              headers: { 'Set-Cookie': { schema: { type: 'string' } } },
+            },
             '400': resp('ValidationError'),
             '401': resp('Unauthorized'),
             '403': resp('Forbidden'),
@@ -202,6 +219,186 @@ export function buildOpenApiSpec(): Record<string, unknown> {
         },
       },
 
+      '/services/catalog': {
+        get: {
+          tags: ['Services'],
+          summary: 'Browse consultants and their active services',
+          security: cookieAuth,
+          responses: {
+            '200': json('Catalog', 'Consultants that can be booked'),
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+          },
+        },
+      },
+      '/services/mine': {
+        get: {
+          tags: ['Services'],
+          summary: 'My services (consultant)',
+          security: cookieAuth,
+          responses: {
+            '200': json('ServiceList', 'Services, including deactivated ones'),
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+          },
+        },
+      },
+      '/services': {
+        post: {
+          tags: ['Services'],
+          summary: 'Create a service (consultant)',
+          description: 'Duration is 15-240 minutes in steps of 5. At most 20 active services.',
+          security: cookieAuth,
+          requestBody: jsonBody(createServiceSchema, {
+            name: 'Career strategy call',
+            durationMinutes: 60,
+          }),
+          responses: {
+            '201': json('ServiceEnvelope', 'Created'),
+            '400': resp('ValidationError'),
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+            '409': resp('Conflict'),
+          },
+        },
+      },
+      '/services/{id}': {
+        delete: {
+          tags: ['Services'],
+          summary: 'Deactivate a service (consultant)',
+          description: 'Existing bookings stay valid. No new bookings can be made.',
+          security: cookieAuth,
+          parameters: [idParam],
+          responses: {
+            '204': { description: 'Deactivated' },
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+            '404': resp('NotFound'),
+          },
+        },
+      },
+      '/availability/mine': {
+        get: {
+          tags: ['Availability'],
+          summary: 'My weekly schedule (consultant)',
+          security: cookieAuth,
+          responses: {
+            '200': json(
+              'Schedule',
+              'Time zone and weekly rules (timezone is null until first set)',
+            ),
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+          },
+        },
+        put: {
+          tags: ['Availability'],
+          summary: 'Replace my weekly schedule (consultant)',
+          description:
+            'Weekdays are 0 (Sunday) to 6. Times are local wall-clock `HH:MM` in `timezone`, so 09:00 stays 09:00 across daylight-saving changes. Rules of one weekday may not overlap.',
+          security: cookieAuth,
+          requestBody: jsonBody(scheduleSchema, {
+            timezone: 'Asia/Kolkata',
+            rules: [
+              { weekday: 1, start: '09:00', end: '13:00' },
+              { weekday: 3, start: '14:00', end: '18:00' },
+            ],
+          }),
+          responses: {
+            '200': json('Schedule', 'Saved'),
+            '400': resp('ValidationError'),
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+          },
+        },
+      },
+      '/bookings/slots': {
+        get: {
+          tags: ['Bookings'],
+          summary: 'List free slots',
+          description:
+            "Slots the consultant offers for that service between two calendar dates (inclusive, in the consultant's time zone, at most 31 days). Past and already-booked slots are left out.",
+          security: cookieAuth,
+          parameters: [
+            {
+              name: 'consultantId',
+              in: 'query',
+              required: true,
+              schema: { type: 'string', format: 'uuid' },
+            },
+            {
+              name: 'serviceId',
+              in: 'query',
+              required: true,
+              schema: { type: 'string', format: 'uuid' },
+            },
+            {
+              name: 'from',
+              in: 'query',
+              required: true,
+              schema: { type: 'string', format: 'date' },
+            },
+            { name: 'to', in: 'query', required: true, schema: { type: 'string', format: 'date' } },
+          ],
+          responses: {
+            '200': json('SlotList', 'Free slots in UTC'),
+            '400': resp('ValidationError'),
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+            '404': resp('NotFound'),
+          },
+        },
+      },
+      '/bookings': {
+        post: {
+          tags: ['Bookings'],
+          summary: 'Book a slot',
+          description:
+            '`startAt` must be a slot from `/bookings/slots`. `409 SLOT_TAKEN` if someone else got it first, `422 INVALID_SLOT` if it was never a slot.',
+          security: cookieAuth,
+          requestBody: jsonBody(createBookingSchema, {
+            serviceId: '00000000-0000-4000-8000-000000000000',
+            startAt: '2026-12-21T03:30:00.000Z',
+          }),
+          responses: {
+            '201': json('BookingEnvelope', 'Booked'),
+            '400': resp('ValidationError'),
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+            '404': resp('NotFound'),
+            '409': resp('Conflict'),
+            '422': json('Error', 'Not an available slot (code INVALID_SLOT)'),
+          },
+        },
+        get: {
+          tags: ['Bookings'],
+          summary: 'My bookings (as customer or as consultant)',
+          security: cookieAuth,
+          responses: {
+            '200': json('BookingList', 'Soonest first'),
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+          },
+        },
+      },
+      '/bookings/{id}/cancel': {
+        post: {
+          tags: ['Bookings'],
+          summary: 'Cancel a booking',
+          description:
+            "Either side may cancel before the start time. The slot becomes free again. Other people's bookings return 404.",
+          security: cookieAuth,
+          parameters: [idParam],
+          responses: {
+            '200': json('BookingEnvelope', 'Cancelled'),
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+            '404': resp('NotFound'),
+            '409': resp('Conflict'),
+          },
+        },
+      },
+
       '/admin/users': {
         get: {
           tags: ['Admin'],
@@ -210,7 +407,11 @@ export function buildOpenApiSpec(): Record<string, unknown> {
           security: cookieAuth,
           parameters: [
             { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
-            { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+            {
+              name: 'limit',
+              in: 'query',
+              schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
+            },
           ],
           responses: {
             '200': json('UsersPage', 'A page of users (never includes password hashes)'),
@@ -275,7 +476,8 @@ export function buildOpenApiSpec(): Record<string, unknown> {
         post: {
           tags: ['Admin'],
           summary: 'Approve an application',
-          description: 'Marks it approved and grants the `consultant` role in one atomic transaction.',
+          description:
+            'Marks it approved and grants the `consultant` role in one atomic transaction.',
           security: cookieAuth,
           parameters: [idParam],
           responses: {
@@ -315,7 +517,10 @@ export function buildOpenApiSpec(): Record<string, unknown> {
       schemas: {
         Health: {
           type: 'object',
-          properties: { status: { type: 'string', example: 'ok' }, uptimeSeconds: { type: 'integer' } },
+          properties: {
+            status: { type: 'string', example: 'ok' },
+            uptimeSeconds: { type: 'integer' },
+          },
         },
         Ready: { type: 'object', properties: { status: { type: 'string', example: 'ready' } } },
         Role: { type: 'string', enum: ['customer', 'consultant', 'admin'] },
@@ -359,6 +564,99 @@ export function buildOpenApiSpec(): Record<string, unknown> {
             total: { type: 'integer' },
           },
         },
+        Service: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            consultantId: { type: 'string', format: 'uuid' },
+            name: { type: 'string' },
+            durationMinutes: { type: 'integer' },
+            active: { type: 'boolean' },
+          },
+        },
+        ServiceEnvelope: { type: 'object', properties: { service: ref('Service') } },
+        ServiceList: {
+          type: 'object',
+          properties: { services: { type: 'array', items: ref('Service') } },
+        },
+        Catalog: {
+          type: 'object',
+          properties: {
+            consultants: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string', format: 'uuid' },
+                  fullName: { type: 'string' },
+                  services: { type: 'array', items: ref('Service') },
+                },
+              },
+            },
+          },
+        },
+        Schedule: {
+          type: 'object',
+          properties: {
+            timezone: { type: 'string', nullable: true, example: 'Asia/Kolkata' },
+            rules: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  weekday: { type: 'integer', minimum: 0, maximum: 6, description: '0 = Sunday' },
+                  start: { type: 'string', example: '09:00' },
+                  end: { type: 'string', example: '13:00' },
+                },
+              },
+            },
+          },
+        },
+        Slot: {
+          type: 'object',
+          properties: {
+            startAt: { type: 'string', format: 'date-time' },
+            endAt: { type: 'string', format: 'date-time' },
+          },
+        },
+        SlotList: {
+          type: 'object',
+          properties: {
+            timezone: { type: 'string', nullable: true },
+            slots: { type: 'array', items: ref('Slot') },
+          },
+        },
+        Booking: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            consultant: {
+              type: 'object',
+              properties: { id: { type: 'string' }, fullName: { type: 'string' } },
+            },
+            customer: {
+              type: 'object',
+              properties: { id: { type: 'string' }, fullName: { type: 'string' } },
+            },
+            service: {
+              type: 'object',
+              properties: {
+                id: { type: 'string' },
+                name: { type: 'string' },
+                durationMinutes: { type: 'integer' },
+              },
+            },
+            startAt: { type: 'string', format: 'date-time' },
+            endAt: { type: 'string', format: 'date-time' },
+            status: { type: 'string', enum: ['confirmed', 'cancelled'] },
+            cancelledAt: { type: 'string', format: 'date-time', nullable: true },
+          },
+        },
+        BookingEnvelope: { type: 'object', properties: { booking: ref('Booking') } },
+        BookingList: {
+          type: 'object',
+          properties: { bookings: { type: 'array', items: ref('Booking') } },
+        },
         Error: {
           type: 'object',
           required: ['error'],
@@ -383,11 +681,20 @@ export function buildOpenApiSpec(): Record<string, unknown> {
         },
       },
       responses: {
-        ValidationError: json('Error', 'Invalid input (code VALIDATION_ERROR, details list each field)'),
+        ValidationError: json(
+          'Error',
+          'Invalid input (code VALIDATION_ERROR, details list each field)',
+        ),
         Unauthorized: json('Error', 'Not logged in, session expired, or bad credentials'),
-        Forbidden: json('Error', 'Logged in but the role lacks permission, or the account is suspended'),
+        Forbidden: json(
+          'Error',
+          'Logged in but the role lacks permission, or the account is suspended',
+        ),
         NotFound: json('Error', 'Resource not found'),
-        Conflict: json('Error', 'Conflicts with current state (duplicate email, already reviewed, ...)'),
+        Conflict: json(
+          'Error',
+          'Conflicts with current state (duplicate email, already reviewed, ...)',
+        ),
         RateLimited: json('Error', 'Too many attempts, try again later'),
       },
     },
