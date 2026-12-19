@@ -9,16 +9,29 @@ Free-tier facts change. Re-check provider pages before relying on them.
 ## Database (Turso free tier)
 - Quotas apply per month. Rows scanned count as reads, so missing indexes use quota.
 - Only a short point-in-time restore window. Take manual exports for anything important.
-- SQLite allows one writer at a time. This is fine at this scale and is what makes the planned booking overlap trigger safe, but it is a known limit for write-heavy systems.
+- SQLite allows one writer at a time. This is fine at this scale and is what makes the booking overlap trigger safe (see `booking-design.md`), but it is a known limit for write-heavy systems.
 
 ## Security decisions worth knowing
 - Signup reveals whether an email is already registered (`EMAIL_TAKEN`). This is a deliberate usability tradeoff; login itself gives the same generic error for unknown email and wrong password.
 - No email verification and no password reset yet, because there is no email provider. Do not treat accounts as verified.
-- CSRF protection is `SameSite=Lax` cookies plus an `Origin` check on `/api` writes. There is no CSRF token.
+- CSRF protection is `SameSite` cookies plus an `Origin` check on `/api` writes. There is no CSRF token.
+  - With the default `COOKIE_SAMESITE=lax`, cross-site requests do not carry the cookie at all.
+  - With `COOKIE_SAMESITE=none` (frontend on another site) the cookie is sent cross-site, so the `Origin` check is the only defence. In that mode a write that carries a cookie **must** also send an `Origin` header, and it must be allow-listed. Browsers always do this; scripts using a copied cookie without `Origin` are refused.
 - Suspended users and password changes revoke sessions immediately. A role change takes effect on the next request because roles are read from the database on every request.
+
+## Operations
+- Migrations are **forward only**: there is no rollback. To undo a change, write a new migration. Test migrations on a copy of the data (or a Turso branch) before production.
+- Expired sessions are pruned at startup and then hourly by a background job inside the web process. With several instances every instance runs it, which is harmless but redundant.
+- No metrics endpoint yet; the request log (one line per request, with request id) is the only signal.
+- The `Dockerfile` has not been built or run yet (Docker was not available when it was last reviewed). The same steps (`npm run build`, apply migrations from `dist`, start `dist/server.js`) were verified locally without Docker.
+
+## Scheduling limits
+- A customer can hold overlapping bookings with different consultants.
+- No rescheduling, reminders, payments, buffers between sessions or recurring bookings.
+- Slot lists are computed on request (at most 31 days). That is cheap for one consultant but is not cached.
 
 ## Needed before real production use
 - Email verification and password reset, with a real email service.
 - Shared rate limiting (Redis), structured log shipping, metrics and alerts.
 - Automated backups and a tested restore, separate staging and production databases.
-- OpenAPI documentation and an end-to-end browser test suite.
+- An end-to-end browser test suite.

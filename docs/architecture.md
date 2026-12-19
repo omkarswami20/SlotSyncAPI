@@ -1,6 +1,6 @@
 # SlotsyncApi: architecture and design decisions
 
-Scope: what is **built today** (accounts, sessions, RBAC, consultant applications, admin, docs, tests). Bookings are not built yet (see `learning-plan.md`).
+Scope: what is **built today** (accounts, sessions, RBAC, consultant applications, admin, services, availability, bookings, docs, tests). Booking rules are in `booking-design.md`.
 
 ## 1. System overview
 
@@ -14,7 +14,7 @@ Express 5 API  ──>  libSQL client  ──>  SQLite file (local) | Turso (pro
 - Two repositories: `SlotsyncWeb` (frontend) and `SlotsyncApi` (backend), joined by CORS + cookies.
 - The API is stateless apart from the database: sessions live in a table, so any instance can serve any request.
 
-## 2. Layering
+## 2. Layering and plugins
 
 ```text
 routes (HTTP only: parse, call service, shape response)
@@ -23,10 +23,31 @@ routes (HTTP only: parse, call service, shape response)
       -> db client (libSQL)
 ```
 
-- `createApp({ db, env, logger })` is a factory with manual dependency injection. Tests build a real app against a throwaway SQLite file, with no mocking of the database.
-- Cross-cutting middleware: `requestId`, `pino-http`, `helmet`, `cors`, `originCheck`, `rateLimit`, `requireAuth`, `requirePermission`, central `errorHandler`.
+- **Every feature is a plugin.** `src/modules/<name>/index.ts` exports an `AppModule` (`name`, optional `path`, `setup(ctx)`). `setup` builds the module's repository, service and router, shares things with `ctx.provide('key', value)`, and reads other modules' things with `ctx.use('key')`. It can also register a background job with `ctx.job(...)`.
+- `src/modules/index.ts` lists all plugins in setup order. `server.ts` passes that list to `createApp({ db, env, logger, modules })`, which only builds Express and mounts what the plugins return under `/api/v1`. Using something that no earlier module provides fails at startup with a clear message.
+- `src/core/plugin.ts` is the contract. Shared keys are declared by the module that owns them (`declare module` augmentation), so the core knows no features.
+- Tests build a real app against a throwaway SQLite file, with no mocking of the database.
 
-## 3. Data model (`migrations/001_auth_rbac.sql`)
+Dependency rules, enforced by ESLint (`no-restricted-imports`):
+
+| From | May not import |
+| :-- | :-- |
+| `modules/*/routes.ts` | any `repository.ts` (routes call services) |
+| any module file | another module's `repository.ts` (use that module's service) |
+| `common/**` | anything in `modules/**` (infrastructure never depends on a feature) |
+
+```text
+src/
+  server.ts, app.ts        entry point; Express app factory
+  core/plugin.ts           plugin contract and loader
+  common/                  errors, types, time zone helpers, middleware (auth, RBAC, errors, rate limit ...)
+  config/ db/              env, libSQL client, transactions, migration runner
+  modules/                 users, auth, consultants, services, availability, bookings, admin
+  openapi/                 OpenAPI document and Swagger UI router
+  scripts/                 migrate, seed:admin
+```
+
+## 3. Data model (`migrations/`)
 
 | Table | Purpose |
 | :-- | :-- |
@@ -34,6 +55,10 @@ routes (HTTP only: parse, call service, shape response)
 | `user_roles` | roles per user (`customer`, `consultant`, `admin`) |
 | `sessions` | SHA-256 hash of the session token, user, expiry; indexed by user and expiry |
 | `consultant_applications` | customer -> consultant request with status pending / approved / rejected |
+| `consultant_profiles` | a consultant's IANA time zone |
+| `services` | what a consultant offers: name and duration |
+| `availability_rules` | weekly working hours as local minutes, overlap guarded by a trigger |
+| `bookings` | UTC start/end, confirmed or cancelled, double-booking guarded by a trigger |
 
 SQLite `STRICT` tables, foreign keys on, plain `.sql` migrations applied in order and recorded in a migrations table.
 

@@ -1,0 +1,49 @@
+# Booking design
+
+One page on how scheduling works and why. The SQL is in `migrations/002_availability_bookings.sql`.
+
+## Model
+
+```text
+consultant_profiles  1 ── 1  user      time zone (IANA, e.g. Asia/Kolkata)
+availability_rules   n ── 1  user      weekly rule: weekday + start/end minute (local wall clock)
+services             n ── 1  user      name + duration (15-240 min, steps of 5), can be deactivated
+bookings             n ── 1  consultant, customer, service    UTC start/end, confirmed | cancelled
+```
+
+## Time zone rules
+
+1. **Instants are UTC milliseconds** in the database and ISO 8601 UTC strings in the API. Nothing else is stored.
+2. **Weekly availability is local wall-clock time plus one IANA zone.** "Monday 09:00-13:00 Asia/Kolkata" is stored as weekday 1, minutes 540-780, zone `Asia/Kolkata`. It is turned into UTC only when slots are generated, so 09:00 stays 09:00 across daylight-saving changes.
+3. **Slots are generated, never stored.** `generateSlots()` (pure, unit tested) walks each calendar date in the range, applies that weekday's rules and steps by the service duration. Slots start back to back from each rule's start.
+4. **Daylight saving edge cases:** a wall time that does not exist (spring forward) is skipped; one that happens twice (fall back) uses the earlier instant.
+5. **Dates in the slots query are calendar dates in the consultant's zone**, at most 31 days per request.
+6. The server decides what a valid slot is. A booking request only names a start time, and it is accepted only if the server would have offered exactly that slot.
+
+## Concurrency: how double booking is prevented
+
+Checking "is it free?" in application code and then inserting is a race: two requests can both see it free. The guard is therefore in the database:
+
+- `bookings_no_overlap` is a `BEFORE INSERT` trigger that aborts with `SLOT_TAKEN` if a **confirmed** booking of the same consultant overlaps `[start, end)`. Back-to-back bookings are allowed; cancelled ones free the slot.
+- SQLite/libSQL runs one writer at a time, so the check and the insert cannot interleave. This is why a single-writer database is enough here (see `limitations.md` for the cost).
+- The service also pre-checks, to give a friendly answer. The trigger is what makes it correct.
+- `409 SLOT_TAKEN` = a valid slot someone else just took. `422 INVALID_SLOT` = never a slot (off-grid, outside hours, in the past).
+- `bookings_no_revive` stops a cancelled booking from being un-cancelled, which could collide with a newer booking.
+- The same trick (`availability_rules_no_overlap`) stops overlapping rules; `CHECK` constraints reject nonsense times and a consultant booking themselves.
+
+Tests: a race of two simultaneous requests ends with exactly one `201` and one `409`; a raw `INSERT` that bypasses the service is still rejected by the trigger.
+
+## Rules and decisions
+
+| Topic | Decision |
+| :-- | :-- |
+| Who books | `customer` and `consultant` roles (a consultant may book others, never themselves) |
+| Who cancels | the customer or the consultant of that booking, before it starts. Others get `404` |
+| Deactivating a service | existing bookings stay; no new ones |
+| Customer double booking | not prevented (a customer may hold overlapping bookings with different consultants) |
+| Not built | payments, reminders, rescheduling (cancel + rebook), buffers between slots, lead-time limits, recurring bookings |
+
+## API
+
+`GET /services/catalog`, `GET|POST /services`, `DELETE /services/{id}`, `GET|PUT /availability/mine`,
+`GET /bookings/slots`, `POST /bookings`, `GET /bookings`, `POST /bookings/{id}/cancel`. See `/docs`.

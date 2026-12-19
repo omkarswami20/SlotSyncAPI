@@ -2,7 +2,7 @@
 
 The backend of SlotSync: a JSON REST API (Node.js, Express 5, TypeScript, libSQL/SQLite).
 The web app lives in its own repository, **SlotsyncWeb** (React, Redux Toolkit Query), and calls this API across origins using CORS and cookies.
-This repository currently implements the **accounts and access-control foundation**; the booking engine is the next milestone.
+It implements accounts and access control, consultant onboarding, and the **booking engine** (services, weekly availability in the consultant's time zone, slot generation and double-booking protection).
 
 ## What works today
 
@@ -18,7 +18,10 @@ This repository currently implements the **accounts and access-control foundatio
 - **Health and readiness**: `GET /health` and `GET /ready` (checks the database).
 - **CORS for a separate frontend**: only origins listed in `CORS_ORIGINS` may call the API, with credentials (cookies) enabled; preflights are answered and everything else gets no CORS headers.
 - **Swagger / OpenAPI docs**: interactive Swagger UI at `/docs` and the raw OpenAPI 3 document at `/openapi.json`. Request schemas are generated from the same Zod validators the API enforces, and a test validates the spec and checks that every route is documented. Log in through `/auth/login` in the UI, then use _Try it out_ on protected endpoints (the session cookie is sent automatically). Set `DOCS_ENABLED=false` to hide the docs.
-- **33 automated integration tests** (Vitest + Supertest) covering auth, RBAC, suspension, CORS, docs and error handling.
+- **Bookings**: consultants set a weekly schedule and a time zone and create services; customers list free slots, book and cancel. Slots are generated on request, instants are UTC, and a database trigger makes double booking impossible (two simultaneous requests for one slot give one `201` and one `409`). See `docs/booking-design.md`.
+- **Feature plugins**: every module is a plugin (`modules/<name>/index.ts`) loaded from one list in `server.ts`. Layering (routes -> service -> repository) is enforced by lint rules.
+- **Background housekeeping**: expired sessions are pruned at startup and hourly.
+- **Automated tests** (Vitest + Supertest): unit tests for the time zone and slot logic and the plugin loader, plus integration tests for auth, RBAC, CORS, docs and the whole booking flow including the race.
 - **Readable logs**: one line per request in development (`POST /api/v1/auth/login 401 96ms`), and the startup log prints the docs, health and CORS settings (never secrets).
 
 ## Design decisions
@@ -29,11 +32,11 @@ This repository currently implements the **accounts and access-control foundatio
 - **Approval in one transaction.** Marking the application approved and granting the role either both happen or neither does.
 - **CSRF defence in layers.** `SameSite` cookie, `Origin` check on writes, JSON-only bodies and a CORS allow-list.
 
-More detail in `docs/architecture.md`, `docs/limitations.md` and `docs/interview-guide.md`.
+More detail in `docs/architecture.md`, `docs/booking-design.md` and `docs/limitations.md`.
 
-## Not built yet (planned, see `docs/learning-plan.md`)
+## Not built yet
 
-Consultant profiles and services, availability and slot calculation, bookings with double-booking protection, Redis.
+Payments, reminders and email, rescheduling, buffers between sessions, recurring bookings, Redis-backed rate limiting, metrics. See `docs/limitations.md`.
 
 ## Quick start
 
@@ -113,13 +116,19 @@ A `Dockerfile` is included as an alternative (not yet tested). See `docs/limitat
 
 ```text
 src/
-  app.ts, server.ts      app factory (testable) and process entrypoint
+  server.ts, app.ts      process entrypoint (passes the plugin list) and the Express app factory
+  core/plugin.ts         plugin contract: AppModule, ctx.provide / use / job
+  common/                errors, types, time zone helpers, middleware (auth, RBAC, errors, rate limit)
   config/ db/            env validation, libSQL client, transactions, migration runner
-  middleware/            auth, permissions (RBAC), errors, rate limit, origin check, request id
-  modules/               auth, users, consultants (applications), admin
+  modules/index.ts       ordered list of all plugins
+  modules/<name>/        index.ts (the plugin) + routes, service, repository, schemas
+                         users, auth, consultants, services, availability, bookings, admin
+  openapi/               OpenAPI document and Swagger UI
   scripts/               migrate, seed:admin
 migrations/              plain .sql files, applied in order and recorded
+tests/unit/              time zones, slot generation, plugin loader
 tests/integration/       API tests
+docs/                    architecture, booking design, limitations
 ```
 
 ## License
