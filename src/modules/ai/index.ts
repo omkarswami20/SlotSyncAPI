@@ -8,7 +8,10 @@ export const aiModule: AppModule = {
   name: 'ai',
   path: '/ai',
   setup(ctx) {
-    const ai = createAiService({ llm: createLlm(ctx.env), services: ctx.use('services') });
+    const ai = createAiService({
+      llm: createLlm(ctx.env, ctx.logger),
+      services: ctx.use('services'),
+    });
     return createAiRouter({ ai, requireAuth: ctx.use('requireAuth'), limiter: ctx.limiters.ai });
   },
 };

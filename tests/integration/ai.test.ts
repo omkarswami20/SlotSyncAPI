@@ -62,6 +62,17 @@ describe('AI booking search', () => {
     expect(res.body).toEqual({ date: null, partOfDay: null, consultantId: null, serviceId: null });
   });
 
+  it('treats a refusal by the model as no match', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({ error: { code: 'json_validate_failed' } }, { status: 400 }),
+      ),
+    );
+    const res = await ask().expect(200);
+    expect(res.body.serviceId).toBeNull();
+  });
+
   it('answers 502 when the model fails or does not send JSON', async () => {
     modelReplies('sorry, I cannot', 200);
     expect((await ask().expect(502)).body.error.code).toBe('AI_UNAVAILABLE');
