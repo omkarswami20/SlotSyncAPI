@@ -27,3 +27,7 @@ coverage/
 
 # Personal study and career notes (kept locally, not part of the project)
 personal/
+
+# Local context for AI tools: kept on this machine only
+.claude/
+CLAUDE.md
