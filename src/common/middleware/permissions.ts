@@ -17,7 +17,8 @@ export type Permission =
   | 'availability:manage'
   | 'booking:create'
   | 'booking:read_own'
-  | 'booking:cancel';
+  | 'booking:cancel'
+  | 'earnings:read';
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   customer: [
@@ -58,6 +59,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'users:list',
     'users:suspend',
     'users:manage_roles',
+    'earnings:read',
   ],
 };
 

@@ -5,6 +5,7 @@ export interface Offering {
   consultantId: string;
   name: string;
   durationMinutes: number;
+  priceInr: number;
   active: boolean;
 }
 
@@ -13,16 +14,24 @@ const toOffering = (r: Record<string, unknown>): Offering => ({
   consultantId: String(r.consultant_id),
   name: String(r.name),
   durationMinutes: Number(r.duration_minutes),
+  priceInr: Number(r.price_paise) / 100,
   active: Number(r.active) === 1,
 });
 
 export function createServiceRepository(db: Db) {
   return {
-    async create(o: { id: string; consultantId: string; name: string; durationMinutes: number }) {
+    async create(o: {
+      id: string;
+      consultantId: string;
+      name: string;
+      durationMinutes: number;
+      priceInr: number;
+    }) {
       await db.execute({
-        sql: `INSERT INTO services (id, consultant_id, name, duration_minutes, active, created_at)
-              VALUES (?, ?, ?, ?, 1, ?)`,
-        args: [o.id, o.consultantId, o.name, o.durationMinutes, Date.now()],
+        sql: `INSERT INTO services (id, consultant_id, name, duration_minutes, price_paise, active,
+                                    created_at)
+              VALUES (?, ?, ?, ?, ?, 1, ?)`,
+        args: [o.id, o.consultantId, o.name, o.durationMinutes, o.priceInr * 100, Date.now()],
       });
     },
 

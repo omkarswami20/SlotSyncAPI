@@ -6,7 +6,10 @@ const MAX_ACTIVE_SERVICES = 20;
 
 export function createOfferingService(repo: ServiceRepository) {
   return {
-    async create(consultantId: string, input: { name: string; durationMinutes: number }) {
+    async create(
+      consultantId: string,
+      input: { name: string; durationMinutes: number; priceInr: number },
+    ) {
       if ((await repo.countActive(consultantId)) >= MAX_ACTIVE_SERVICES) {
         throw conflict(
           'TOO_MANY_SERVICES',

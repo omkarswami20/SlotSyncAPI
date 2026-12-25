@@ -56,6 +56,7 @@ describe('API documentation', () => {
         'GET /availability/mine',
         'PUT /availability/mine',
         'GET /bookings/slots',
+        'GET /bookings/platform-earnings',
         'POST /bookings',
         'GET /bookings',
         'POST /bookings/{id}/cancel',

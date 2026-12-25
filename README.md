@@ -53,6 +53,10 @@ More detail in `docs/architecture.md`, `docs/booking-design.md` and `docs/limita
 
 A consultant account cannot book. A customer can still apply to become a consultant and keeps both roles.
 
+## Fees and commission
+
+A consultant sets a fee in rupees per service. Each booking stores the fee and the platform's share (`PLATFORM_COMMISSION_PERCENT`, 2 by default) in paise. No money moves: there is no payment provider yet.
+
 ## Not built yet
 
 Payments, reminders and email, rescheduling, buffers between sessions, recurring bookings, Redis-backed rate limiting, metrics. See `docs/limitations.md`.

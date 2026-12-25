@@ -13,6 +13,7 @@ export const bookingsModule: AppModule = {
       services: ctx.use('services'),
       availability: ctx.use('availability'),
       users: ctx.use('users'),
+      commissionPercent: ctx.env.PLATFORM_COMMISSION_PERCENT,
     });
     return createBookingsRouter({ bookings, requireAuth: ctx.use('requireAuth') });
   },

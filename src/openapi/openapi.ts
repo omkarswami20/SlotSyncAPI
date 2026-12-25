@@ -357,6 +357,18 @@ export function buildOpenApiSpec(): Record<string, unknown> {
           },
         },
       },
+      '/bookings/platform-earnings': {
+        get: {
+          tags: ['Admin'],
+          summary: 'Platform commission over confirmed bookings (admin)',
+          security: cookieAuth,
+          responses: {
+            '200': { description: 'bookings, grossInr, commissionInr' },
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+          },
+        },
+      },
       '/bookings/slots': {
         get: {
           tags: ['Bookings'],
@@ -616,6 +628,7 @@ export function buildOpenApiSpec(): Record<string, unknown> {
             consultantId: { type: 'string', format: 'uuid' },
             name: { type: 'string' },
             durationMinutes: { type: 'integer' },
+            priceInr: { type: 'number', description: 'Fee in rupees' },
             active: { type: 'boolean' },
           },
         },

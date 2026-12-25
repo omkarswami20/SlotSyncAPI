@@ -11,8 +11,16 @@ interface Deps {
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
-const present = (b: Booking | null) =>
+/** The platform's cut and the consultant's earnings are shown to the consultant only. */
+const present = (b: Booking | null, viewerId: string) =>
   b && {
+    ...(b.consultant.id === viewerId
+      ? {
+          commissionInr: b.commissionPaise / 100,
+          earningsInr: (b.pricePaise - b.commissionPaise) / 100,
+        }
+      : {}),
+    priceInr: b.pricePaise / 100,
     id: b.id,
     consultant: b.consultant,
     customer: b.customer,
@@ -36,21 +44,26 @@ export function createBookingsRouter({ bookings, requireAuth }: Deps): Router {
     });
   });
 
+  router.get('/platform-earnings', requirePermission('earnings:read'), async (_req, res) => {
+    res.json(await bookings.platformEarnings());
+  });
+
   router.post('/', requirePermission('booking:create'), async (req, res) => {
     if (!req.user) throw unauthorized();
     const input = createBookingSchema.parse(req.body);
-    res.status(201).json({ booking: present(await bookings.book(req.user, input)) });
+    res.status(201).json({ booking: present(await bookings.book(req.user, input), req.user.id) });
   });
 
   router.get('/', requirePermission('booking:read_own'), async (req, res) => {
     if (!req.user) throw unauthorized();
-    res.json({ bookings: (await bookings.listMine(req.user.id)).map(present) });
+    const userId = req.user.id;
+    res.json({ bookings: (await bookings.listMine(userId)).map((b) => present(b, userId)) });
   });
 
   router.post('/:id/cancel', requirePermission('booking:cancel'), async (req, res) => {
     if (!req.user) throw unauthorized();
     const { id } = bookingIdParam.parse(req.params);
-    res.json({ booking: present(await bookings.cancel(req.user, id)) });
+    res.json({ booking: present(await bookings.cancel(req.user, id), req.user.id) });
   });
 
   return router;

@@ -15,6 +15,8 @@ interface Deps {
   services: OfferingService;
   availability: AvailabilityService;
   users: UserService;
+  /** Platform share of the fee, in percent. */
+  commissionPercent: number;
   /** Injectable clock, so tests do not depend on the real time. */
   now?: () => number;
 }
@@ -27,6 +29,7 @@ export function createBookingService({
   services,
   availability,
   users,
+  commissionPercent,
   now = Date.now,
 }: Deps) {
   /**
@@ -128,6 +131,8 @@ export function createBookingService({
           serviceId: service.id,
           startAt: slot.startAt,
           endAt: slot.endAt,
+          pricePaise: service.priceInr * 100,
+          commissionPaise: Math.round(service.priceInr * commissionPercent),
         });
       } catch (err) {
         // The database triggers have the last word, also when two requests race.
@@ -143,6 +148,11 @@ export function createBookingService({
     },
 
     listMine: (userId: string) => bookings.listForUser(userId),
+
+    async platformEarnings() {
+      const t = await bookings.totals();
+      return { bookings: t.bookings, grossInr: t.gross / 100, commissionInr: t.commission / 100 };
+    },
 
     async cancel(user: AuthUser, id: string) {
       const booking = await bookings.findById(id);

@@ -11,10 +11,12 @@ export interface Booking {
   endAt: number;
   status: BookingStatus;
   cancelledAt: number | null;
+  pricePaise: number;
+  commissionPaise: number;
 }
 
 const SELECT = `SELECT b.id, b.consultant_id, b.customer_id, b.service_id, b.start_at, b.end_at,
-                       b.status, b.cancelled_at,
+                       b.status, b.cancelled_at, b.price_paise, b.commission_paise,
                        co.full_name AS consultant_name, cu.full_name AS customer_name,
                        s.name AS service_name, s.duration_minutes
                 FROM bookings b
@@ -35,6 +37,8 @@ const toBooking = (r: Record<string, unknown>): Booking => ({
   endAt: Number(r.end_at),
   status: r.status === 'cancelled' ? 'cancelled' : 'confirmed',
   cancelledAt: r.cancelled_at == null ? null : Number(r.cancelled_at),
+  pricePaise: Number(r.price_paise),
+  commissionPaise: Number(r.commission_paise),
 });
 
 export function createBookingRepository(db: Db) {
@@ -47,12 +51,24 @@ export function createBookingRepository(db: Db) {
       serviceId: string;
       startAt: number;
       endAt: number;
+      pricePaise: number;
+      commissionPaise: number;
     }) {
       await db.execute({
         sql: `INSERT INTO bookings (id, consultant_id, customer_id, service_id, start_at, end_at,
-                                    status, created_at)
-              VALUES (?, ?, ?, ?, ?, ?, 'confirmed', ?)`,
-        args: [b.id, b.consultantId, b.customerId, b.serviceId, b.startAt, b.endAt, Date.now()],
+                                    status, price_paise, commission_paise, created_at)
+              VALUES (?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ?)`,
+        args: [
+          b.id,
+          b.consultantId,
+          b.customerId,
+          b.serviceId,
+          b.startAt,
+          b.endAt,
+          b.pricePaise,
+          b.commissionPaise,
+          Date.now(),
+        ],
       });
     },
 
@@ -79,6 +95,17 @@ export function createBookingRepository(db: Db) {
         args: [consultantId, toMs, fromMs],
       });
       return res.rows.map((r) => ({ startAt: Number(r.start_at), endAt: Number(r.end_at) }));
+    },
+
+    /** Totals over confirmed bookings, in paise. */
+    async totals() {
+      const res = await db.execute(
+        `SELECT COUNT(*) AS n, COALESCE(SUM(price_paise), 0) AS gross,
+                COALESCE(SUM(commission_paise), 0) AS commission
+         FROM bookings WHERE status = 'confirmed'`,
+      );
+      const r = res.rows[0];
+      return { bookings: Number(r?.n), gross: Number(r?.gross), commission: Number(r?.commission) };
     },
 
     /** True if a confirmed booking was cancelled. */
