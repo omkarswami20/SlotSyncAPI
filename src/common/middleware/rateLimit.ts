@@ -19,6 +19,8 @@ export function createLimiters(enabled: boolean) {
   return {
     // Only failed logins count: guessing stays limited, normal use is never locked out.
     login: limiter(15 * 60 * 1000, 10, enabled, true),
+    // Every AI call costs quota at the provider.
+    ai: limiter(15 * 60 * 1000, 30, enabled),
     register: limiter(60 * 60 * 1000, 20, enabled),
   };
 }

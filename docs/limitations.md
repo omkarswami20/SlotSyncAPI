@@ -25,6 +25,10 @@ Free-tier facts change. Re-check provider pages before relying on them.
 - No metrics endpoint yet; the request log (one line per request, with request id) is the only signal.
 - `deploy/Dockerfile` builds and starts locally (`/health` and `/ready` answer). It has not been run on a hosting provider.
 
+## AI search
+- The customer's sentence and the consultant and service names are sent to the AI provider.
+- Accuracy has not been measured with a test set yet.
+
 ## Scheduling limits
 - Customer overlap is checked for their bookings as a customer. A consultant can still book someone else during one of their own sessions.
 - No rescheduling, reminders, payments, buffers between sessions or recurring bookings.

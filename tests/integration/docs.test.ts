@@ -58,6 +58,7 @@ describe('API documentation', () => {
         'POST /bookings',
         'GET /bookings',
         'POST /bookings/{id}/cancel',
+        'POST /ai/parse-booking-request',
       ].sort(),
     );
   });

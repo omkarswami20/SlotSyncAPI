@@ -40,6 +40,10 @@ Consultant ─► apply ─► admin approves ─► set time zone + weekly hour
 
 More detail in `docs/architecture.md`, `docs/booking-design.md` and `docs/limitations.md`.
 
+## AI search
+
+`POST /api/v1/ai/parse-booking-request` turns "mock interview tomorrow evening" into a date, a part of the day and a service. The model only reads the sentence: its reply is validated, and booking still goes through the normal endpoint. Set `LLM_API_KEY` and `LLM_MODEL` to turn it on.
+
 ## Not built yet
 
 Payments, reminders and email, rescheduling, buffers between sessions, recurring bookings, Redis-backed rate limiting, metrics. See `docs/limitations.md`.

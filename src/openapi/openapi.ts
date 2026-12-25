@@ -7,6 +7,7 @@ import {
   updateProfileSchema,
 } from '../modules/auth/schemas.ts';
 import { scheduleSchema } from '../modules/availability/schemas.ts';
+import { parseRequestSchema } from '../modules/ai/schemas.ts';
 import { createBookingSchema } from '../modules/bookings/schemas.ts';
 import { applicationSchema } from '../modules/consultants/schemas.ts';
 import { createServiceSchema } from '../modules/services/schemas.ts';
@@ -71,6 +72,7 @@ export function buildOpenApiSpec(): Record<string, unknown> {
       { name: 'Services', description: 'What consultants offer, and the browsable catalog' },
       { name: 'Availability', description: "A consultant's weekly working hours and time zone" },
       { name: 'Bookings', description: 'Find free slots, book, list and cancel' },
+      { name: 'AI', description: 'Natural-language search (optional)' },
       { name: 'Admin', description: 'Admin only: users and application review' },
     ],
     paths: {
@@ -309,6 +311,27 @@ export function buildOpenApiSpec(): Record<string, unknown> {
             '400': resp('ValidationError'),
             '401': resp('Unauthorized'),
             '403': resp('Forbidden'),
+          },
+        },
+      },
+      '/ai/parse-booking-request': {
+        post: {
+          tags: ['AI'],
+          summary: 'Turn a sentence into booking search filters',
+          description:
+            'Returns a date, a part of the day and a matching service (each may be null). It never books. The text and the service names are sent to the AI provider. `502 AI_UNAVAILABLE` if the provider fails, `503 AI_NOT_CONFIGURED` without LLM settings. At most 30 requests in 15 minutes.',
+          security: cookieAuth,
+          requestBody: jsonBody(parseRequestSchema, {
+            text: 'mock interview tomorrow evening',
+            timeZone: 'Asia/Kolkata',
+          }),
+          responses: {
+            '200': { description: 'date, partOfDay, consultantId, serviceId' },
+            '400': resp('ValidationError'),
+            '401': resp('Unauthorized'),
+            '403': resp('Forbidden'),
+            '502': json('Error', 'The AI provider failed'),
+            '503': json('Error', 'AI is not configured'),
           },
         },
       },

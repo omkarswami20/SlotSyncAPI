@@ -2,6 +2,7 @@ import type { AppModule } from '../core/plugin.ts';
 import { availabilityModule } from './availability/index.ts';
 import { bookingsModule } from './bookings/index.ts';
 import { adminModule } from './admin/index.ts';
+import { aiModule } from './ai/index.ts';
 import { authModule } from './auth/index.ts';
 import { consultantsModule } from './consultants/index.ts';
 import { servicesModule } from './services/index.ts';
@@ -16,4 +17,5 @@ export const modules: AppModule[] = [
   availabilityModule,
   bookingsModule,
   adminModule,
+  aiModule,
 ];

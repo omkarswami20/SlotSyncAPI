@@ -22,6 +22,13 @@ const schema = z.object({
     .int()
     .positive()
     .default(24 * 7),
+  // AI search, through any OpenAI-compatible API. Off unless the key and model are set.
+  LLM_API_KEY: z.string().optional(),
+  LLM_BASE_URL: z
+    .string()
+    .default('')
+    .transform((v) => v || 'https://api.groq.com/openai/v1'),
+  LLM_MODEL: z.string().optional(),
   // Used only by `npm run seed:admin`
   ADMIN_EMAIL: z.string().email().optional(),
   ADMIN_PASSWORD: z.string().min(8).optional(),
