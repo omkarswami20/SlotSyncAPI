@@ -28,7 +28,7 @@ availability logic to find slots.
 - How the LLM client is mocked in tests.
 
 ## Goal 2: Cloud
-- SlotSync already has a `Dockerfile` and `render.yaml`. Deploy it and confirm `/health` and `/ready`, with Turso as the database.
+- SlotSync already has a `deploy/Dockerfile` and `render.yaml`. Deploy it and confirm `/health` and `/ready`, with Turso as the database.
 - Optional later: generate a booking confirmation PDF and store it in S3 (same presigned-URL idea as in the Vistora plan).
 
 ## What I must be able to explain

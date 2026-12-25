@@ -23,7 +23,7 @@ Free-tier facts change. Re-check provider pages before relying on them.
 - Migrations are **forward only**: there is no rollback. To undo a change, write a new migration. Test migrations on a copy of the data (or a Turso branch) before production.
 - Expired sessions are pruned at startup and then hourly by a background job inside the web process. With several instances every instance runs it, which is harmless but redundant.
 - No metrics endpoint yet; the request log (one line per request, with request id) is the only signal.
-- The `Dockerfile` has not been built or run yet (Docker was not available when it was last reviewed). The same steps (`npm run build`, apply migrations from `dist`, start `dist/server.js`) were verified locally without Docker.
+- `deploy/Dockerfile` builds and starts locally (`/health` and `/ready` answer). It has not been run on a hosting provider.
 
 ## Scheduling limits
 - Customer overlap is checked for their bookings as a customer. A consultant can still book someone else during one of their own sessions.

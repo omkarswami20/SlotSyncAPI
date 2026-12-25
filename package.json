@@ -8,15 +8,15 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "vitest run --config tests/vitest.config.ts",
+    "test:watch": "vitest --config tests/vitest.config.ts",
     "migrate": "tsx --env-file-if-exists=.env src/scripts/migrate.ts",
     "migrate:prod": "node dist/scripts/migrate.js",
     "seed:admin": "tsx --env-file-if-exists=.env src/scripts/seedAdmin.ts",
     "seed:admin:prod": "node dist/scripts/seedAdmin.js",
     "lint": "eslint .",
-    "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format": "prettier --write . \"!docs/**\"",
+    "format:check": "prettier --check . \"!docs/**\""
   },
   "author": "",
   "license": "UNLICENSED",
@@ -57,5 +57,11 @@
     "pino-http": "^11.0.0",
     "swagger-ui-express": "^5.0.1",
     "zod": "^4.6.7"
+  },
+  "prettier": {
+    "singleQuote": true,
+    "semi": true,
+    "trailingComma": "all",
+    "printWidth": 100
   }
 }

@@ -142,7 +142,7 @@ The session is an `HttpOnly` cookie. Whether the browser sends it depends on whe
 4. On first boot the server applies migrations automatically. Create the first admin once from a shell with `ADMIN_EMAIL` and `ADMIN_PASSWORD` set: `npm run build && npm run seed:admin:prod`.
 5. Deploy **SlotsyncWeb** and point it at this API (see that repository's README).
 
-A `Dockerfile` is included as an alternative (not yet tested). See `docs/limitations.md` for free-tier caveats.
+A Dockerfile is included as an alternative: `docker build -f deploy/Dockerfile .` See `docs/limitations.md` for free-tier caveats.
 
 ## Project layout
 
