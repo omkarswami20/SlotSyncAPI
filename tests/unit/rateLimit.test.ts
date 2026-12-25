@@ -1,6 +1,6 @@
 import express from 'express';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
 import { createLimiters } from '../../src/common/middleware/rateLimit.ts';
 
 function loginApp() {
