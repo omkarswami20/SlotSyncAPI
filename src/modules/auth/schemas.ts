@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { applicationSchema } from '../consultants/schemas.ts';
 
 const email = z.string().trim().toLowerCase().email('Enter a valid email address.').max(254);
 
@@ -12,6 +13,8 @@ export const registerSchema = z.object({
   email,
   password,
 });
+
+export const registerConsultantSchema = registerSchema.extend(applicationSchema.shape);
 
 export const loginSchema = z.object({
   email,

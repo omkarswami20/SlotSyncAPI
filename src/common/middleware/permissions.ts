@@ -31,15 +31,22 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'booking:read_own',
     'booking:cancel',
   ],
+  // Waiting for approval: only their own account and application.
+  applicant: [
+    'me:read',
+    'me:update',
+    'password:change',
+    'consultant_application:create',
+    'consultant_application:read_own',
+  ],
   consultant: [
     'me:read',
     'me:update',
     'password:change',
     'consultant_application:read_own',
-    'catalog:read',
     'service:manage',
     'availability:manage',
-    'booking:create', // a consultant may also book other consultants
+    // No booking:create or catalog:read: booking needs a customer account.
     'booking:read_own',
     'booking:cancel',
   ],

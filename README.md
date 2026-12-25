@@ -44,6 +44,15 @@ More detail in `docs/architecture.md`, `docs/booking-design.md` and `docs/limita
 
 `POST /api/v1/ai/parse-booking-request` turns "mock interview tomorrow evening" into a date, a part of the day and a service. The model only reads the sentence: its reply is validated, and booking still goes through the normal endpoint. Set `LLM_API_KEY` and `LLM_MODEL` to turn it on.
 
+## Two kinds of sign-up
+
+| Sign-up | Endpoint | Role | Can |
+|---|---|---|---|
+| Customer | `POST /api/v1/auth/register` | `customer` | book consultants |
+| Consultant | `POST /api/v1/auth/register-consultant` | `applicant`, then `consultant` after an admin approves | offer services and hours, see and cancel their bookings |
+
+A consultant account cannot book. A customer can still apply to become a consultant and keeps both roles.
+
 ## Not built yet
 
 Payments, reminders and email, rescheduling, buffers between sessions, recurring bookings, Redis-backed rate limiting, metrics. See `docs/limitations.md`.

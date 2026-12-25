@@ -5,6 +5,7 @@ import { requirePermission } from '../../common/middleware/permissions.ts';
 import {
   changePasswordSchema,
   loginSchema,
+  registerConsultantSchema,
   registerSchema,
   updateProfileSchema,
 } from './schemas.ts';
@@ -41,6 +42,13 @@ export function createAuthRouter({
   router.post('/register', limiters.register, async (req, res) => {
     const input = registerSchema.parse(req.body);
     const session = await auth.register(input);
+    res.cookie(SESSION_COOKIE, session.token, cookieOptions);
+    res.status(201).json({ user: session.user });
+  });
+
+  router.post('/register-consultant', limiters.register, async (req, res) => {
+    const input = registerConsultantSchema.parse(req.body);
+    const session = await auth.registerConsultant(input);
     res.cookie(SESSION_COOKIE, session.token, cookieOptions);
     res.status(201).json({ user: session.user });
   });

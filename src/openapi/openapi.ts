@@ -4,6 +4,7 @@ import {
   changePasswordSchema,
   loginSchema,
   registerSchema,
+  registerConsultantSchema,
   updateProfileSchema,
 } from '../modules/auth/schemas.ts';
 import { scheduleSchema } from '../modules/availability/schemas.ts';
@@ -96,6 +97,27 @@ export function buildOpenApiSpec(): Record<string, unknown> {
         },
       },
 
+      '/auth/register-consultant': {
+        post: {
+          tags: ['Auth'],
+          summary: 'Register as a consultant (needs admin approval)',
+          description:
+            'Creates an account with the role `applicant` and a pending application, and signs it in. An applicant can only see their own account and application. When an admin approves, the role becomes `consultant`, which manages services, hours and bookings but cannot book.',
+          requestBody: jsonBody(registerConsultantSchema, {
+            fullName: 'Meera Shah',
+            email: 'meera@example.com',
+            password: 'a-long-password',
+            headline: 'Physiotherapist',
+            bio: 'Eight years of treating back, neck and joint pain.',
+          }),
+          responses: {
+            '201': json('UserEnvelope', 'Account created'),
+            '400': resp('ValidationError'),
+            '409': resp('Conflict'),
+            '429': resp('RateLimited'),
+          },
+        },
+      },
       '/auth/register': {
         post: {
           tags: ['Auth'],
@@ -546,7 +568,7 @@ export function buildOpenApiSpec(): Record<string, unknown> {
           },
         },
         Ready: { type: 'object', properties: { status: { type: 'string', example: 'ready' } } },
-        Role: { type: 'string', enum: ['customer', 'consultant', 'admin'] },
+        Role: { type: 'string', enum: ['customer', 'applicant', 'consultant', 'admin'] },
         User: {
           type: 'object',
           required: ['id', 'email', 'fullName', 'status', 'roles'],

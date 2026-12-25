@@ -19,6 +19,14 @@ export interface NewSession {
 export interface AuthService {
   /** Creates the account and its first session in one atomic step. */
   register(input: { fullName: string; email: string; password: string }): Promise<NewSession>;
+  /** An account that waits for approval: role "applicant" plus its application. */
+  registerConsultant(input: {
+    fullName: string;
+    email: string;
+    password: string;
+    headline: string;
+    bio: string;
+  }): Promise<NewSession>;
   login(input: { email: string; password: string }): Promise<NewSession>;
   updateProfile(userId: string, fullName: string): Promise<void>;
   pruneExpiredSessions(): Promise<number>;
@@ -44,36 +52,44 @@ export function createAuthService(
     return { token, expiresAt };
   }
 
-  return {
-    async register({ fullName, email, password }) {
-      if (await users.findByEmail(email)) {
+  async function createAccount(
+    { fullName, email, password }: { fullName: string; email: string; password: string },
+    application?: { headline: string; bio: string },
+  ): Promise<NewSession> {
+    if (await users.findByEmail(email)) {
+      throw conflict('EMAIL_TAKEN', 'An account with this email already exists.');
+    }
+    const id = randomUUID();
+    const passwordHash = await argon2.hash(password);
+    const { token, hash, expiresAt } = newToken();
+    try {
+      // Everyone starts as a customer. Consultant and admin are granted later, never self-selected.
+      // Account, role and first session are written in one atomic batch.
+      await auth.createUser({
+        id,
+        email,
+        passwordHash,
+        fullName,
+        role: application ? 'applicant' : 'customer',
+        session: { hash, expiresAt },
+        ...(application ? { application: { id: randomUUID(), ...application } } : {}),
+      });
+    } catch (err) {
+      // Two simultaneous signups with one email: the UNIQUE constraint is the last line of defence.
+      if (err instanceof Error && /UNIQUE/i.test(err.message)) {
         throw conflict('EMAIL_TAKEN', 'An account with this email already exists.');
       }
-      const id = randomUUID();
-      const passwordHash = await argon2.hash(password);
-      const { token, hash, expiresAt } = newToken();
-      try {
-        // Everyone starts as a customer. Consultant and admin are granted later, never self-selected.
-        // Account, role and first session are written in one atomic batch.
-        await auth.createUser({
-          id,
-          email,
-          passwordHash,
-          fullName,
-          role: 'customer',
-          session: { hash, expiresAt },
-        });
-      } catch (err) {
-        // Two simultaneous signups with one email: the UNIQUE constraint is the last line of defence.
-        if (err instanceof Error && /UNIQUE/i.test(err.message)) {
-          throw conflict('EMAIL_TAKEN', 'An account with this email already exists.');
-        }
-        throw err;
-      }
-      const created = await users.findById(id);
-      if (!created) throw new AppError(500, 'INTERNAL_ERROR', 'Could not create account.');
-      return { token, expiresAt, user: created.user };
-    },
+      throw err;
+    }
+    const created = await users.findById(id);
+    if (!created) throw new AppError(500, 'INTERNAL_ERROR', 'Could not create account.');
+    return { token, expiresAt, user: created.user };
+  }
+
+  return {
+    register: (input) => createAccount(input),
+    registerConsultant: ({ headline, bio, ...account }) =>
+      createAccount(account, { headline, bio }),
 
     async login({ email, password }) {
       const found = await users.findByEmail(email);

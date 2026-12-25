@@ -1,4 +1,4 @@
-export const ROLES = ['customer', 'consultant', 'admin'] as const;
+export const ROLES = ['customer', 'applicant', 'consultant', 'admin'] as const;
 export type Role = (typeof ROLES)[number];
 
 export interface AuthUser {

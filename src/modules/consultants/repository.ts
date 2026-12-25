@@ -75,6 +75,10 @@ export function createApplicationRepository(db: Db) {
           sql: "INSERT OR IGNORE INTO user_roles (user_id, role) VALUES (?, 'consultant')",
           args: [userId],
         });
+        await tx.execute({
+          sql: "DELETE FROM user_roles WHERE user_id = ? AND role = 'applicant'",
+          args: [userId],
+        });
         return true;
       });
     },

@@ -17,6 +17,8 @@ export function createAuthRepository(db: Db) {
       role: Role;
       /** When given, the first session is created in the same atomic batch. */
       session?: { hash: string; expiresAt: number };
+      /** When given, a pending consultant application is filed in the same batch. */
+      application?: { id: string; headline: string; bio: string };
     }): Promise<void> {
       const now = Date.now();
       await db.batch(
@@ -30,6 +32,21 @@ export function createAuthRepository(db: Db) {
             sql: 'INSERT INTO user_roles (user_id, role) VALUES (?, ?)',
             args: [input.id, input.role],
           },
+          ...(input.application
+            ? [
+                {
+                  sql: `INSERT INTO consultant_applications (id, user_id, headline, bio, status, created_at)
+                        VALUES (?, ?, ?, ?, 'pending', ?)`,
+                  args: [
+                    input.application.id,
+                    input.id,
+                    input.application.headline,
+                    input.application.bio,
+                    now,
+                  ],
+                },
+              ]
+            : []),
           ...(input.session
             ? [
                 {
