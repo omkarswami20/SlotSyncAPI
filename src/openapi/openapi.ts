@@ -354,7 +354,7 @@ export function buildOpenApiSpec(): Record<string, unknown> {
           tags: ['Bookings'],
           summary: 'Book a slot',
           description:
-            '`startAt` must be a slot from `/bookings/slots`. `409 SLOT_TAKEN` if someone else got it first, `422 INVALID_SLOT` if it was never a slot.',
+            '`startAt` must be a slot from `/bookings/slots`. `409 SLOT_TAKEN` if someone else got it first, `409 CUSTOMER_BUSY` if you already have a booking that overlaps it (with any consultant), `409 CANNOT_BOOK_SELF` for your own service, `422 INVALID_SLOT` if it was never a slot.',
           security: cookieAuth,
           requestBody: jsonBody(createBookingSchema, {
             serviceId: '00000000-0000-4000-8000-000000000000',

@@ -26,7 +26,7 @@ Free-tier facts change. Re-check provider pages before relying on them.
 - The `Dockerfile` has not been built or run yet (Docker was not available when it was last reviewed). The same steps (`npm run build`, apply migrations from `dist`, start `dist/server.js`) were verified locally without Docker.
 
 ## Scheduling limits
-- A customer can hold overlapping bookings with different consultants.
+- Customer overlap is checked for their bookings as a customer. A consultant can still book someone else during one of their own sessions.
 - No rescheduling, reminders, payments, buffers between sessions or recurring bookings.
 - Slot lists are computed on request (at most 31 days). That is cheap for one consultant but is not cached.
 

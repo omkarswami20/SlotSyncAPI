@@ -40,7 +40,7 @@ Tests: a race of two simultaneous requests ends with exactly one `201` and one `
 | Who books | `customer` and `consultant` roles (a consultant may book others, never themselves) |
 | Who cancels | the customer or the consultant of that booking, before it starts. Others get `404` |
 | Deactivating a service | existing bookings stay; no new ones |
-| Customer double booking | not prevented (a customer may hold overlapping bookings with different consultants) |
+| Customer double booking | prevented by a second trigger (`migrations/003_customer_overlap.sql`), `409 CUSTOMER_BUSY` |
 | Not built | payments, reminders, rescheduling (cancel + rebook), buffers between slots, lead-time limits, recurring bookings |
 
 ## API

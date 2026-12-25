@@ -130,7 +130,10 @@ export function createBookingService({
           endAt: slot.endAt,
         });
       } catch (err) {
-        // Someone booked the same slot between our check and the insert: the database trigger wins.
+        // The database triggers have the last word, also when two requests race.
+        if (err instanceof Error && /CUSTOMER_BUSY/.test(err.message)) {
+          throw conflict('CUSTOMER_BUSY', 'You already have a booking at that time.');
+        }
         if (err instanceof Error && /SLOT_TAKEN/.test(err.message)) {
           throw conflict('SLOT_TAKEN', 'That slot was just booked by someone else.');
         }
