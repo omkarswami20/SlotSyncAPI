@@ -162,15 +162,38 @@ describe('booking flow', () => {
   it('enforces the guard in the database itself, not only in the service', async () => {
     const c = await setup('db-guard@example.com');
     const { user } = await signedUpAgent(ctx, 'db-guard-customer@example.com');
-    const insert = (id: string, start: number, end: number) =>
+    // A second customer, so that only the consultant guard can fire for b2.
+    const { user: other } = await signedUpAgent(ctx, 'db-guard-other@example.com');
+    const insert = (id: string, start: number, end: number, customerId = user.id) =>
       ctx.db.execute({
         sql: `INSERT INTO bookings (id, consultant_id, customer_id, service_id, start_at, end_at, status, created_at)
               VALUES (?, ?, ?, ?, ?, ?, 'confirmed', 0)`,
-        args: [id, c.id, user.id, c.serviceId, start, end],
+        args: [id, c.id, customerId, c.serviceId, start, end],
       });
     await insert('b1', 1_000, 2_000);
-    await expect(insert('b2', 1_500, 2_500)).rejects.toThrow(/SLOT_TAKEN/); // overlap
+    await expect(insert('b2', 1_500, 2_500, other.id)).rejects.toThrow(/SLOT_TAKEN/); // overlap
     await insert('b3', 2_000, 3_000); // back to back is fine
+  });
+
+  it('does not let one customer hold two sessions at the same time', async () => {
+    const first = await setup('busy-one@example.com');
+    const second = await setup('busy-two@example.com');
+    const { agent: customer } = await signedUpAgent(ctx, 'busy-customer@example.com');
+    const slots = (await customer.get(slotsUrl(first.id, first.serviceId))).body.slots as {
+      startAt: string;
+    }[];
+    const book = (serviceId: string, startAt: string) =>
+      customer.post('/api/v1/bookings').send({ serviceId, startAt });
+
+    // Both requests arrive together: the database lets exactly one through.
+    const results = await Promise.all([
+      book(first.serviceId, slots[0]!.startAt),
+      book(second.serviceId, slots[0]!.startAt),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(results.find((r) => r.status === 409)!.body.error.code).toBe('CUSTOMER_BUSY');
+    // The next hour is free for the same customer.
+    await book(second.serviceId, slots[1]!.startAt).expect(201);
   });
 
   it('blocks booking yourself, other people cancelling, and unauthenticated use', async () => {

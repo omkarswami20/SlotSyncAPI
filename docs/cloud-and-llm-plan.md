@@ -4,10 +4,8 @@ Status: **planned, not started.** This is a weekend learning plan. Only put an i
 I have built it and can explain every step. The main plan lives in the Vistora API repo
 (`docs/cloud-and-llm-plan.md`); this file covers what is specific to SlotSync.
 
-## Prerequisite
-The bookings, availability and services modules exist under `src/modules/` but are **not yet mounted**
-in `src/app.ts` (only auth, consultant applications and admin are). Wire these in first (with tests),
-otherwise there is nothing for an AI feature to call.
+## Prerequisite (done)
+Bookings, availability and services are mounted and tested, so an AI feature has real endpoints to call.
 
 ## Goal 1: LLM booking request parser (free Groq API)
 Turn `tomorrow evening with a Hindi-speaking consultant` into structured filters, then use the existing
