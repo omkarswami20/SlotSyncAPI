@@ -55,7 +55,7 @@ A consultant account cannot book. A customer can still apply to become a consult
 
 ## Fees and commission
 
-A consultant sets a fee in rupees per service. Each booking stores the fee and the platform's share (`PLATFORM_COMMISSION_PERCENT`, 2 by default) in paise. No money moves: there is no payment provider yet.
+A consultant sets a fee in rupees per service. Each booking stores the fee and the platform's share (`PLATFORM_COMMISSION_PERCENT`, 6 by default) in paise. No money moves: there is no payment provider yet.
 
 ## Not built yet
 

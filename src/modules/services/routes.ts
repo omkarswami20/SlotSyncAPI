@@ -7,9 +7,10 @@ import type { OfferingService } from './service.ts';
 interface Deps {
   services: OfferingService;
   requireAuth: RequestHandler;
+  commissionPercent: number;
 }
 
-export function createServicesRouter({ services, requireAuth }: Deps): Router {
+export function createServicesRouter({ services, requireAuth, commissionPercent }: Deps): Router {
   const router = Router();
   router.use(requireAuth);
 
@@ -20,7 +21,8 @@ export function createServicesRouter({ services, requireAuth }: Deps): Router {
 
   router.get('/mine', requirePermission('service:manage'), async (req, res) => {
     if (!req.user) throw unauthorized();
-    res.json({ services: await services.listMine(req.user.id) });
+    // The rate is sent so the consultant's screen never has its own copy of it.
+    res.json({ services: await services.listMine(req.user.id), commissionPercent });
   });
 
   router.post('/', requirePermission('service:manage'), async (req, res) => {

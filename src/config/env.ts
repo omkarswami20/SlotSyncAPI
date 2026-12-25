@@ -30,7 +30,7 @@ const schema = z.object({
     .transform((v) => v || 'https://api.groq.com/openai/v1'),
   LLM_MODEL: z.string().optional(),
   // The platform's share of every booking.
-  PLATFORM_COMMISSION_PERCENT: z.coerce.number().min(0).max(50).default(2),
+  PLATFORM_COMMISSION_PERCENT: z.coerce.number().min(0).max(50).default(6),
   // Used only by `npm run seed:admin`
   ADMIN_EMAIL: z.string().email().optional(),
   ADMIN_PASSWORD: z.string().min(8).optional(),

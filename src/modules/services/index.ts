@@ -16,6 +16,10 @@ export const servicesModule: AppModule = {
   setup(ctx) {
     const services = createOfferingService(createServiceRepository(ctx.db));
     ctx.provide('services', services);
-    return createServicesRouter({ services, requireAuth: ctx.use('requireAuth') });
+    return createServicesRouter({
+      services,
+      requireAuth: ctx.use('requireAuth'),
+      commissionPercent: ctx.env.PLATFORM_COMMISSION_PERCENT,
+    });
   },
 };

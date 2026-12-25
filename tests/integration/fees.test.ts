@@ -23,7 +23,7 @@ const day = addDays(
 );
 
 describe('fees and commission', () => {
-  it('keeps 2% for the platform and freezes the amounts on the booking', async () => {
+  it('keeps 6% for the platform and freezes the amounts on the booking', async () => {
     const consultant = await approvedConsultant(ctx, 'paid@example.com');
     await consultant.agent
       .put('/api/v1/availability/mine')
@@ -39,6 +39,7 @@ describe('fees and commission', () => {
         .expect(201)
     ).body.service;
     expect(service.priceInr).toBe(999);
+    expect((await consultant.agent.get('/api/v1/services/mine')).body.commissionPercent).toBe(6);
 
     const { agent: customer } = await signedUpAgent(ctx, 'payer@example.com');
     const date = formatLocalDate(day);
@@ -58,11 +59,11 @@ describe('fees and commission', () => {
     expect(booked.commissionInr).toBeUndefined();
 
     const mine = (await consultant.agent.get('/api/v1/bookings')).body.bookings[0];
-    expect(mine).toMatchObject({ priceInr: 999, commissionInr: 19.98, earningsInr: 979.02 });
+    expect(mine).toMatchObject({ priceInr: 999, commissionInr: 59.94, earningsInr: 939.06 });
 
     const { agent: admin } = await loggedInAdmin(ctx);
     const totals = (await admin.get('/api/v1/bookings/platform-earnings').expect(200)).body;
-    expect(totals).toEqual({ bookings: 1, grossInr: 999, commissionInr: 19.98 });
+    expect(totals).toEqual({ bookings: 1, grossInr: 999, commissionInr: 59.94 });
     await customer.get('/api/v1/bookings/platform-earnings').expect(403);
 
     // Cancelled bookings earn nothing.
