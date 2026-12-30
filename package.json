@@ -4,7 +4,7 @@
   "description": "SlotSync API - consultant booking backend: accounts, sessions, RBAC, time zone aware slots, database-guarded bookings and OpenAPI docs",
   "main": "dist/server.js",
   "scripts": {
-    "dev": "tsx watch --env-file-if-exists=.env src/server.ts",
+    "dev": "nest start --watch --shell --exec \"node --env-file-if-exists=.env\"",
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
@@ -28,6 +28,8 @@
   "devDependencies": {
     "@apidevtools/swagger-parser": "^13.1.0",
     "@eslint/js": "^10.0.1",
+    "@nestjs/cli": "^12.1.0",
+    "@nestjs/testing": "^12.8.0",
     "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
@@ -47,6 +49,10 @@
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
+    "@nestjs/common": "^12.8.0",
+    "@nestjs/core": "^12.8.0",
+    "@nestjs/platform-express": "^12.8.0",
+    "@nestjs/swagger": "^12.2.0",
     "argon2": "^0.45.2",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
@@ -55,6 +61,8 @@
     "helmet": "^8.3.0",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
     "swagger-ui-express": "^5.0.1",
     "zod": "^4.6.7"
   },
