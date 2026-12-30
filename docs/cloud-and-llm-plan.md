@@ -1,6 +1,6 @@
 # Plan: LLM and cloud work (SlotSync API)
 
-Status: **planned, not started.** This is a weekend learning plan. Only put an item on the resume after
+Status: **Goal 1 (AI search) is built**, see `src/modules/ai`. Goal 2 (cloud) is not started. This is a weekend learning plan. Only put an item on the resume after
 I have built it and can explain every step. The main plan lives in the Vistora API repo
 (`docs/cloud-and-llm-plan.md`); this file covers what is specific to SlotSync.
 
@@ -14,7 +14,7 @@ availability logic to find slots.
 ### Steps
 1. Create a Groq key; add `LLM_API_KEY`, optional `LLM_BASE_URL`, `LLM_MODEL` to `src/config/env.ts`
    (validated with Zod, optional so the app still starts without them) and `.env.example`.
-2. Write an LLM client in `src/lib/llm.ts` using Node's `fetch`, JSON mode, `temperature: 0`, 10 second timeout.
+2. Write an LLM client in `src/modules/ai/llm.client.ts` using Node's `fetch`, JSON mode, `temperature: 0`, 10 second timeout.
 3. Prompt: return `{date, part_of_day, service_hint}`. Send today's date and the user's time zone in the prompt,
    because "tomorrow" depends on them (SlotSync already uses Luxon for time zones).
 4. Validate the reply with Zod; treat it as untrusted.

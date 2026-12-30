@@ -244,8 +244,8 @@ describe('session housekeeping', () => {
       sql: "INSERT INTO sessions (id_hash, user_id, expires_at, created_at) VALUES ('old', ?, 1, 0)",
       args: [user.id],
     });
-    const { createAuthRepository } = await import('../../src/modules/auth/repository.ts');
-    expect(await createAuthRepository(ctx.db).deleteExpiredSessions()).toBe(1);
+    const { AuthRepository } = await import('../../src/modules/auth/auth.repository.ts');
+    expect(await new AuthRepository(ctx.db).deleteExpiredSessions()).toBe(1);
     const left = await ctx.db.execute({
       sql: 'SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?',
       args: [user.id],

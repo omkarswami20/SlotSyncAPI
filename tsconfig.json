@@ -18,7 +18,8 @@
     "exactOptionalPropertyTypes": false,
 
     "rewriteRelativeImportExtensions": true,
-    "erasableSyntaxOnly": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "esModuleInterop": true,

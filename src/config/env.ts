@@ -38,6 +38,9 @@ const schema = z.object({
 
 export type Env = z.infer<typeof schema>;
 
+/** Injection token for the validated environment. */
+export const ENV = Symbol('ENV');
+
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const parsed = schema.safeParse(source);
   if (!parsed.success) {

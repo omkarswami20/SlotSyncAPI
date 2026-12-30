@@ -1,6 +1,6 @@
 # SlotsyncApi
 
-The backend of SlotSync, a consultant booking platform: a JSON REST API (Node.js, Express 5, TypeScript, libSQL/SQLite).
+The backend of SlotSync, a consultant booking platform: a JSON REST API (Node.js, NestJS 12, TypeScript, libSQL/SQLite).
 The web app lives in its own repository, **SlotsyncWeb** (React, Redux Toolkit Query), and calls this API across origins using CORS and cookies.
 
 **What it does:** customers sign up, browse consultants and book a free time slot; consultants publish services and weekly working hours in their own time zone; admins approve who becomes a consultant. The interesting parts are the **time zone aware slot generation** and a **double-booking guard enforced by the database**, not just by application code.
@@ -23,11 +23,12 @@ Consultant ─► apply ─► admin approves ─► set time zone + weekly hour
 - **Security basics**: Helmet headers, CSP, Origin check on state-changing requests, rate limiting on login and signup, body size limit, parameterised SQL only.
 - **Health and readiness**: `GET /health` and `GET /ready` (checks the database).
 - **CORS for a separate frontend**: only origins listed in `CORS_ORIGINS` may call the API, with credentials (cookies) enabled; preflights are answered and everything else gets no CORS headers.
-- **Swagger / OpenAPI docs**: interactive Swagger UI at `/docs` and the raw OpenAPI 3 document at `/openapi.json`. Request schemas are generated from the same Zod validators the API enforces, and a test validates the spec and checks that every route is documented. Log in through `/auth/login` in the UI, then use _Try it out_ on protected endpoints (the session cookie is sent automatically). Set `DOCS_ENABLED=false` to hide the docs.
+- **Swagger / OpenAPI docs**: interactive Swagger UI at `/docs` and the raw OpenAPI 3 document at `/openapi.json`. The document is built from decorators next to each route, request schemas come from the same Zod validators the API enforces, and a test validates the spec and compares its list of routes. Log in through `/auth/login` in the UI, then use _Try it out_ on protected endpoints (the session cookie is sent automatically). Set `DOCS_ENABLED=false` to hide the docs.
 - **Bookings**: consultants set a weekly schedule and a time zone and create services; customers list free slots, book and cancel. Slots are generated on request, instants are UTC, and a database trigger makes double booking impossible (two simultaneous requests for one slot give one `201` and one `409`). See `docs/booking-design.md`.
-- **Feature plugins**: every module is a plugin (`modules/<name>/index.ts`) loaded from one list in `server.ts`. Layering (routes -> service -> repository) is enforced by lint rules.
+- **Feature modules**: one Nest module per feature. Layering (controller -> service -> repository) is enforced by lint rules, and modules export only their service.
+- **Secure by default**: a global guard asks for a login on every route that is not marked `@Public()`.
 - **Background housekeeping**: expired sessions are pruned at startup and hourly.
-- **Automated tests** (Vitest + Supertest): unit tests for the time zone and slot logic and the plugin loader, plus integration tests for auth, RBAC, CORS, docs and the whole booking flow including the race.
+- **Automated tests** (Vitest + Supertest): unit tests for the time zone and slot logic, the module wiring and the session prune job, plus integration tests for auth, RBAC, CORS, docs and the whole booking flow including the race.
 - **Readable logs**: one line per request in development (`POST /api/v1/auth/login 401 96ms`), and the startup log prints the docs, health and CORS settings (never secrets).
 
 ## Design decisions
@@ -46,9 +47,9 @@ More detail in `docs/architecture.md`, `docs/booking-design.md` and `docs/limita
 
 ## Two kinds of sign-up
 
-| Sign-up | Endpoint | Role | Can |
-|---|---|---|---|
-| Customer | `POST /api/v1/auth/register` | `customer` | book consultants |
+| Sign-up    | Endpoint                                | Role                                                   | Can                                                     |
+| ---------- | --------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------- |
+| Customer   | `POST /api/v1/auth/register`            | `customer`                                             | book consultants                                        |
 | Consultant | `POST /api/v1/auth/register-consultant` | `applicant`, then `consultant` after an admin approves | offer services and hours, see and cancel their bookings |
 
 A consultant account cannot book. A customer can still apply to become a consultant and keeps both roles.
@@ -59,7 +60,7 @@ A consultant sets a fee in rupees per service. Each booking stores the fee and t
 
 ## Not built yet
 
-Payments, reminders and email, rescheduling, buffers between sessions, recurring bookings, Redis-backed rate limiting, metrics. See `docs/limitations.md`.
+Payments, reminders and email, rescheduling, buffers between sessions, recurring bookings, Redis-backed rate limiting, metrics. See `docs/PRD.md` for the full list and order, and `docs/limitations.md`.
 
 ## Quick start
 
@@ -79,7 +80,7 @@ Then start **SlotsyncWeb** (`npm run dev` there, http://localhost:5173). The def
 
 | Script                               | What it does                                                      |
 | :----------------------------------- | :---------------------------------------------------------------- |
-| `npm run dev`                        | Start with file watching                                          |
+| `npm run dev`                        | Start with file watching (Nest CLI, compiles to `dist/`)          |
 | `npm test`                           | Run all tests (uses a throwaway local SQLite file)                |
 | `npm run typecheck` / `npm run lint` | Static checks (lint also enforces the module layering rules)      |
 | `npm run format`                     | Format with Prettier                                              |
@@ -165,40 +166,39 @@ A Dockerfile is included as an alternative: `docker build -f deploy/Dockerfile .
 
 ```text
 src/
-  server.ts, app.ts      process entrypoint (passes the plugin list) and the Express app factory
-  core/plugin.ts         plugin contract: AppModule, ctx.provide / use / job
-  common/                errors, types, time zone helpers, middleware (auth, RBAC, errors, rate limit)
-  config/ db/            env validation, libSQL client, transactions, migration runner
-  modules/index.ts       ordered list of all plugins
-  modules/<name>/        index.ts (the plugin) + routes, service, repository, schemas
-                         users, auth, consultants, services, availability, bookings, admin
-  openapi/               OpenAPI document and Swagger UI
+  server.ts              process entrypoint: start, log, shut down
+  app.module.ts          root module: feature modules, global guards and exception filter
+  app.setup.ts           what runs before the routes: request ID, logs, docs, Helmet, CORS, JSON, Origin check
+  common/                errors, time zone helpers, permission table, decorators, guards, filter, Zod pipe
+  config/ db/ logging/   env validation, libSQL client and migrations, pino; each with its Nest module
+  modules/<name>/        <name>.module, .controller, .service, .repository, .schemas
+                         users, auth, consultants, services, availability, bookings, admin, ai, health
+  openapi/               documentation decorators, response schemas, Swagger UI
   scripts/               migrate, seed:admin
 migrations/              plain .sql files, applied in order and recorded
-tests/unit/              time zones, slot generation, plugin loader
+tests/unit/              time zones, slot generation, rate limits, module wiring
 tests/integration/       API tests
-docs/                    architecture, booking design, limitations
+docs/                    PRD, architecture, booking design, limitations
 ```
 
 ## Adding a feature module
 
-1. Create `src/modules/<name>/` with `routes.ts`, `service.ts`, `repository.ts`, `schemas.ts` as needed, and an `index.ts` that exports an `AppModule`:
+1. Create `src/modules/<name>/` with `<name>.controller.ts`, `<name>.service.ts`, `<name>.repository.ts` and `<name>.schemas.ts` as needed, and a module that exports only the service:
 
    ```ts
-   export const thingsModule: AppModule = {
-     name: 'things',
-     path: '/things', // mounted at /api/v1/things when setup returns a router
-     setup(ctx) {
-       const things = createThingService(createThingRepository(ctx.db));
-       ctx.provide('things', things); // share with later modules (declare the key with `declare module`)
-       return createThingsRouter({ things, requireAuth: ctx.use('requireAuth') });
-     },
-   };
+   @Module({
+     imports: [UsersModule], // modules whose service you need
+     controllers: [ThingsController],
+     providers: [ThingsService, ThingsRepository],
+     exports: [ThingsService],
+   })
+   export class ThingsModule {}
    ```
 
-2. Add it to the list in `src/modules/index.ts`, **after** the modules it uses (`ctx.use` fails at startup otherwise).
-3. Keep to the layering: routes call services, services call repositories, and other modules are used only through their service. Lint fails the build if you break this.
-4. Add a migration in `migrations/`, the endpoints to `src/openapi/openapi.ts`, and tests.
+2. Add it to `features` in `src/app.module.ts`, before `PrivatePathsModule`. That also puts it under `/api/v1`.
+3. Give every route `@RequirePermission(...)` (or `@Public()`), validate input with `ZodValidationPipe`, and describe it with `@ApiOperation`, `@ApiZodBody` and `@ApiJson`. A new permission goes into `src/common/permissions.ts`.
+4. Keep to the layering: controllers call services, services call repositories, and other modules are used only through their service. Lint fails the build if you break this.
+5. Add a migration in `migrations/`, the route to the list in `tests/integration/docs.test.ts`, and tests.
 
 ## License
 

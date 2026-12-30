@@ -1,0 +1,176 @@
+import type { OpenAPIObject } from '@nestjs/swagger';
+
+type Schemas = NonNullable<NonNullable<OpenAPIObject['components']>['schemas']>;
+
+const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+
+/** What the API sends back. Request bodies and queries are not here: those come from Zod. */
+export const schemas = {
+  Health: {
+    type: 'object',
+    properties: {
+      status: { type: 'string', example: 'ok' },
+      uptimeSeconds: { type: 'integer' },
+    },
+  },
+  Ready: { type: 'object', properties: { status: { type: 'string', example: 'ready' } } },
+  Role: { type: 'string', enum: ['customer', 'applicant', 'consultant', 'admin'] },
+  User: {
+    type: 'object',
+    required: ['id', 'email', 'fullName', 'status', 'roles'],
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      email: { type: 'string', format: 'email' },
+      fullName: { type: 'string' },
+      status: { type: 'string', enum: ['active', 'suspended'] },
+      roles: { type: 'array', items: ref('Role') },
+    },
+  },
+  UserEnvelope: { type: 'object', properties: { user: ref('User') } },
+  Application: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      userId: { type: 'string', format: 'uuid' },
+      applicantName: { type: 'string' },
+      applicantEmail: { type: 'string', format: 'email' },
+      headline: { type: 'string' },
+      bio: { type: 'string' },
+      status: { type: 'string', enum: ['pending', 'approved', 'rejected'] },
+      createdAt: { type: 'integer', description: 'UTC epoch milliseconds' },
+      reviewedAt: { type: 'integer', nullable: true, description: 'UTC epoch milliseconds' },
+    },
+  },
+  ApplicationEnvelope: { type: 'object', properties: { application: ref('Application') } },
+  ApplicationList: {
+    type: 'object',
+    properties: { applications: { type: 'array', items: ref('Application') } },
+  },
+  UsersPage: {
+    type: 'object',
+    properties: {
+      users: { type: 'array', items: ref('User') },
+      page: { type: 'integer' },
+      limit: { type: 'integer' },
+      total: { type: 'integer' },
+    },
+  },
+  Service: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      consultantId: { type: 'string', format: 'uuid' },
+      name: { type: 'string' },
+      durationMinutes: { type: 'integer' },
+      priceInr: { type: 'number', description: 'Fee in rupees' },
+      active: { type: 'boolean' },
+    },
+  },
+  ServiceEnvelope: { type: 'object', properties: { service: ref('Service') } },
+  ServiceList: {
+    type: 'object',
+    properties: { services: { type: 'array', items: ref('Service') } },
+  },
+  Catalog: {
+    type: 'object',
+    properties: {
+      consultants: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            fullName: { type: 'string' },
+            services: { type: 'array', items: ref('Service') },
+          },
+        },
+      },
+    },
+  },
+  Schedule: {
+    type: 'object',
+    properties: {
+      timezone: { type: 'string', nullable: true, example: 'Asia/Kolkata' },
+      rules: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            weekday: { type: 'integer', minimum: 0, maximum: 6, description: '0 = Sunday' },
+            start: { type: 'string', example: '09:00' },
+            end: { type: 'string', example: '13:00' },
+          },
+        },
+      },
+    },
+  },
+  Slot: {
+    type: 'object',
+    properties: {
+      startAt: { type: 'string', format: 'date-time' },
+      endAt: { type: 'string', format: 'date-time' },
+    },
+  },
+  SlotList: {
+    type: 'object',
+    properties: {
+      timezone: { type: 'string', nullable: true },
+      slots: { type: 'array', items: ref('Slot') },
+    },
+  },
+  Booking: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      consultant: {
+        type: 'object',
+        properties: { id: { type: 'string' }, fullName: { type: 'string' } },
+      },
+      customer: {
+        type: 'object',
+        properties: { id: { type: 'string' }, fullName: { type: 'string' } },
+      },
+      service: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          name: { type: 'string' },
+          durationMinutes: { type: 'integer' },
+        },
+      },
+      startAt: { type: 'string', format: 'date-time' },
+      endAt: { type: 'string', format: 'date-time' },
+      status: { type: 'string', enum: ['confirmed', 'cancelled'] },
+      cancelledAt: { type: 'string', format: 'date-time', nullable: true },
+    },
+  },
+  BookingEnvelope: { type: 'object', properties: { booking: ref('Booking') } },
+  BookingList: {
+    type: 'object',
+    properties: { bookings: { type: 'array', items: ref('Booking') } },
+  },
+  Error: {
+    type: 'object',
+    required: ['error'],
+    properties: {
+      error: {
+        type: 'object',
+        required: ['code', 'message'],
+        properties: {
+          code: { type: 'string', example: 'VALIDATION_ERROR' },
+          message: { type: 'string' },
+          details: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { field: { type: 'string' }, message: { type: 'string' } },
+            },
+          },
+          requestId: { type: 'string', format: 'uuid' },
+        },
+      },
+    },
+  },
+} satisfies Schemas;
+
+export type SchemaName = keyof typeof schemas;
