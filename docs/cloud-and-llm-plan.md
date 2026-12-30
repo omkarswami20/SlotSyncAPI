@@ -14,7 +14,7 @@ availability logic to find slots.
 ### Steps
 1. Create a Groq key; add `LLM_API_KEY`, optional `LLM_BASE_URL`, `LLM_MODEL` to `src/config/env.ts`
    (validated with Zod, optional so the app still starts without them) and `.env.example`.
-2. Write an LLM client in `src/lib/llm.ts` using Node's `fetch`, JSON mode, `temperature: 0`, 10 second timeout.
+2. Write an LLM client in `src/modules/ai/llm.client.ts` using Node's `fetch`, JSON mode, `temperature: 0`, 10 second timeout.
 3. Prompt: return `{date, part_of_day, service_hint}`. Send today's date and the user's time zone in the prompt,
    because "tomorrow" depends on them (SlotSync already uses Luxon for time zones).
 4. Validate the reply with Zod; treat it as untrusted.

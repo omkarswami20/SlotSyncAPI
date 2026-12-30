@@ -113,8 +113,8 @@ Paths below are proposals. Each milestone is one or more small branches, each wi
 
 ### M0. Move to NestJS (P1, first)
 Same URLs, JSON, error codes, cookies, SQL and environment variables. No new features.
-- [ ] Every existing HTTP test passes with its checks unchanged.
-- [ ] The OpenAPI document lists the same 29 endpoints.
+- [x] Every existing HTTP test passes with its checks unchanged.
+- [x] The OpenAPI document lists the same 29 endpoints.
 - [ ] The web app works without a change.
 
 ### M1. Booking basics (P1)

@@ -8,44 +8,65 @@ Scope: what is **built today** (accounts, sessions, RBAC, consultant application
 Browser (SlotsyncWeb, React + RTK Query)
    |  HTTPS, JSON, HttpOnly cookie `sid`, CORS allow-list
    v
-Express 5 API  ──>  libSQL client  ──>  SQLite file (local) | Turso (production)
+NestJS 12 API  ──>  libSQL client  ──>  SQLite file (local) | Turso (production)
 ```
 
 - Two repositories: `SlotsyncWeb` (frontend) and `SlotsyncApi` (backend), joined by CORS + cookies.
 - The API is stateless apart from the database: sessions live in a table, so any instance can serve any request.
 
-## 2. Layering and plugins
+## 2. Modules and layering
 
 ```text
-routes (HTTP only: parse, call service, shape response)
-  -> service (business rules, transactions)
+controller (HTTP only: validate, call service, shape response)
+  -> service (business rules)
     -> repository (the only place that writes SQL)
       -> db client (libSQL)
 ```
 
-- **Every feature is a plugin.** `src/modules/<name>/index.ts` exports an `AppModule` (`name`, optional `path`, `setup(ctx)`). `setup` builds the module's repository, service and router, shares things with `ctx.provide('key', value)`, and reads other modules' things with `ctx.use('key')`. It can also register a background job with `ctx.job(...)`.
-- `src/modules/index.ts` lists all plugins in setup order. `server.ts` passes that list to `createApp({ db, env, logger, modules })`, which only builds Express and mounts what the plugins return under `/api/v1`. Using something that no earlier module provides fails at startup with a clear message.
-- `src/core/plugin.ts` is the contract. Shared keys are declared by the module that owns them (`declare module` augmentation), so the core knows no features.
-- Tests build a real app against a throwaway SQLite file, with no mocking of the database.
+- **One Nest module per feature** in `src/modules/<name>/`. Classes get what they need through the constructor. A module exports only its service, so another feature cannot inject its repository.
+- **Core modules** are global: `ConfigModule` (validated env, token `ENV`), `LoggingModule` (pino, token `LOGGER`), `DatabaseModule` (libSQL client, token `DB`; runs the migrations before anyone gets the client, closes it at shutdown).
+- `app.module.ts` lists the features once and mounts them under `/api/v1` with `RouterModule`. Health stays at the root.
+- Services throw `AppError` and know nothing about HTTP requests or responses.
+- NestJS runs on Express 5 (`@nestjs/platform-express`). There is no ORM.
+- Tests build the real `AppModule` with a replaced `ENV`, against a throwaway SQLite file, with no mocking of the database.
+
+**What happens to a request**
+
+```text
+app.setup.ts     request ID -> request log -> docs -> Helmet -> CORS -> JSON body -> cookies -> Origin check
+global guards    SessionAuthGuard (401) -> RateLimitGuard (429) -> PermissionsGuard (403)
+route            ZodValidationPipe (400) -> controller -> service -> repository
+any error        AllExceptionsFilter -> { error: { code, message, details?, requestId } }
+```
 
 Dependency rules, enforced by ESLint (`no-restricted-imports`):
 
 | From | May not import |
 | :-- | :-- |
-| `modules/*/routes.ts` | any `repository.ts` (routes call services) |
-| any module file | another module's `repository.ts` (use that module's service) |
+| `modules/*/*.controller.ts` | any `*.repository.ts`, or files of another module |
+| any module file | another module's `*.repository.ts` (use that module's service) |
 | `common/**` | anything in `modules/**` (infrastructure never depends on a feature) |
 
 ```text
 src/
-  server.ts, app.ts        entry point; Express app factory
-  core/plugin.ts           plugin contract and loader
-  common/                  errors, types, time zone helpers, middleware (auth, RBAC, errors, rate limit ...)
-  config/ db/              env, libSQL client, transactions, migration runner
-  modules/                 users, auth, consultants, services, availability, bookings, admin
-  openapi/                 OpenAPI document and Swagger UI router
+  server.ts                entry point: start, log, shut down
+  app.module.ts            features, global guards, exception filter
+  app.setup.ts             middleware in request order
+  common/                  errors, types, time zones, permission table, rate limiters,
+                           decorators/ guards/ filters/ pipes/ middleware/
+  config/ db/ logging/     env, libSQL client + transactions + migrations, pino
+  modules/                 users, auth, consultants, services, availability, bookings, admin, ai, health
+  openapi/                 documentation decorators, response schemas, Swagger UI
   scripts/                 migrate, seed:admin
 ```
+
+**Choices worth explaining**
+
+- **Zod with a small own pipe**, not class-validator: one schema gives validation, the TypeScript type and the OpenAPI schema.
+- **express-rate-limit inside a guard**, not `@nestjs/throttler`: only failed logins may count, and the throttler counts a request before it is handled.
+- **`setInterval` in `SessionPruneJob`**, not `@nestjs/schedule`: one hourly job does not need a scheduler.
+- **`PrivatePathsModule`**: Nest runs guards only on routes that exist, so this catch-all keeps answering 401 to anonymous callers on unknown paths under `/admin`, `/ai`, `/availability`, `/bookings` and `/services`.
+- **Build tools**: constructor injection needs decorator metadata. `tsc` (build, `npm run dev` through the Nest CLI) and Vitest emit it; `tsx` does not, so it only runs the scripts, which use no injection.
 
 ## 3. Data model (`migrations/`)
 
@@ -73,7 +94,7 @@ SQLite `STRICT` tables, foreign keys on, plain `.sql` migrations applied in orde
 
 ## 5. Authorization (RBAC)
 
-- Roles map to permissions in one table (`ROLE_PERMISSIONS`). Routes declare a permission (`requirePermission('consultant_application:create')`) instead of checking role names, so adding a role is a data change.
+- Roles map to permissions in one table (`ROLE_PERMISSIONS`). Routes declare a permission (`@RequirePermission('consultant_application:create')`) instead of checking role names, so adding a role is a data change.
 - Roles can never be chosen at signup. Customers **apply**; an admin **approves**; approval inserts the role and updates the application in **one transaction**.
 - Admins are seeded from the command line, never created through the API.
 - Status codes: `401` not logged in, `403` wrong role or suspended.
@@ -94,7 +115,7 @@ SQLite `STRICT` tables, foreign keys on, plain `.sql` migrations applied in orde
 
 ## 8. API documentation
 
-OpenAPI 3.0.3 generated from the same Zod schemas that validate requests, served as Swagger UI at `/docs` and JSON at `/openapi.json`. A test validates the spec and asserts every route is documented, so docs cannot silently drift.
+OpenAPI 3.0.3, built by `@nestjs/swagger` from decorators next to each route. Request bodies and queries come from the same Zod schemas that validate them. Served as Swagger UI at `/docs` and JSON at `/openapi.json`. A test validates the spec and compares its routes with the expected list.
 
 ## 9. Testing
 
