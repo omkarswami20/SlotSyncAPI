@@ -1,15 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { conflict, notFound } from '../../common/errors.ts';
-import { AuthService } from '../auth/auth.service.ts';
 import { ConsultantsService } from '../consultants/consultants.service.ts';
 import { UsersService } from '../users/users.service.ts';
+import { AdminRepository } from './admin.repository.ts';
 import type { ApplicationsQuery } from './admin.schemas.ts';
+
+const SUSPENDED_REASON = 'This consultant is no longer available on SlotSync.';
 
 @Injectable()
 export class AdminService {
   constructor(
     private readonly users: UsersService,
-    private readonly auth: AuthService,
+    private readonly admin: AdminRepository,
     private readonly consultants: ConsultantsService,
   ) {}
 
@@ -17,6 +19,7 @@ export class AdminService {
     return this.users.listPage(page, limit);
   }
 
+  /** Blocks the account, signs it out and cancels the sessions it was going to give. */
   async suspend(actorId: string, targetId: string): Promise<void> {
     if (actorId === targetId) {
       throw conflict('CANNOT_SUSPEND_SELF', 'You cannot suspend your own account.');
@@ -26,8 +29,7 @@ export class AdminService {
     if (target.user.roles.includes('admin') && (await this.users.countActiveAdmins()) <= 1) {
       throw conflict('LAST_ADMIN', 'You cannot suspend the last active admin.');
     }
-    await this.users.setStatus(targetId, 'suspended');
-    await this.auth.revokeAllSessions(targetId); // kick them out immediately
+    await this.admin.suspend(targetId, actorId, SUSPENDED_REASON);
   }
 
   async unsuspend(targetId: string): Promise<void> {

@@ -1,4 +1,5 @@
 import type { OpenAPIObject } from '@nestjs/swagger';
+import { ERROR_STATUS } from '../common/errors.ts';
 
 type Schemas = NonNullable<NonNullable<OpenAPIObject['components']>['schemas']>;
 
@@ -81,6 +82,8 @@ export const schemas = {
           properties: {
             id: { type: 'string', format: 'uuid' },
             fullName: { type: 'string' },
+            headline: { type: 'string', nullable: true },
+            bio: { type: 'string', nullable: true },
             services: { type: 'array', items: ref('Service') },
           },
         },
@@ -142,12 +145,23 @@ export const schemas = {
       endAt: { type: 'string', format: 'date-time' },
       status: { type: 'string', enum: ['confirmed', 'cancelled'] },
       cancelledAt: { type: 'string', format: 'date-time', nullable: true },
+      cancelledBy: {
+        type: 'string',
+        nullable: true,
+        enum: ['customer', 'consultant', 'platform', null],
+      },
+      cancelReason: { type: 'string', nullable: true, description: 'Set by the platform' },
     },
   },
   BookingEnvelope: { type: 'object', properties: { booking: ref('Booking') } },
   BookingList: {
     type: 'object',
-    properties: { bookings: { type: 'array', items: ref('Booking') } },
+    properties: {
+      bookings: { type: 'array', items: ref('Booking') },
+      page: { type: 'integer' },
+      limit: { type: 'integer' },
+      total: { type: 'integer' },
+    },
   },
   Error: {
     type: 'object',
@@ -157,7 +171,11 @@ export const schemas = {
         type: 'object',
         required: ['code', 'message'],
         properties: {
-          code: { type: 'string', example: 'VALIDATION_ERROR' },
+          code: {
+            type: 'string',
+            enum: Object.keys(ERROR_STATUS),
+            example: 'VALIDATION_ERROR',
+          },
           message: { type: 'string' },
           details: {
             type: 'array',

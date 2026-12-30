@@ -26,8 +26,9 @@ Checking "is it free?" in application code and then inserting is a race: two req
 
 - `bookings_no_overlap` is a `BEFORE INSERT` trigger that aborts with `SLOT_TAKEN` if a **confirmed** booking of the same consultant overlaps `[start, end)`. Back-to-back bookings are allowed; cancelled ones free the slot.
 - SQLite/libSQL runs one writer at a time, so the check and the insert cannot interleave. This is why a single-writer database is enough here (see `limitations.md` for the cost).
+- `migrations/006_booking_guards.sql` compares across roles: someone giving a session cannot attend another one at that time, and the other way round. It also refuses a booking with a suspended consultant (`CONSULTANT_INACTIVE`, answered as 404).
 - The service also pre-checks, to give a friendly answer. The trigger is what makes it correct.
-- `409 SLOT_TAKEN` = a valid slot someone else just took. `422 INVALID_SLOT` = never a slot (off-grid, outside hours, in the past).
+- `409 SLOT_TAKEN` = a valid slot someone else just took. `422 INVALID_SLOT` = never a slot (off-grid, outside hours, in the past). `422 TOO_FAR_AHEAD` = more than 90 days ahead.
 - `bookings_no_revive` stops a cancelled booking from being un-cancelled, which could collide with a newer booking.
 - The same trick (`availability_rules_no_overlap`) stops overlapping rules; `CHECK` constraints reject nonsense times and a consultant booking themselves.
 
@@ -40,6 +41,8 @@ Tests: a race of two simultaneous requests ends with exactly one `201` and one `
 | Who books | `customer` and `consultant` roles (a consultant may book others, never themselves) |
 | Who cancels | the customer or the consultant of that booking, before it starts. Others get `404` |
 | Deactivating a service | existing bookings stay; no new ones |
+| Suspending a consultant | their future sessions are cancelled in the same batch, with a reason the customer sees. Unsuspending does not restore them |
+| Which slots are shown | only times when both the consultant and the viewer are free |
 | Customer double booking | prevented by a second trigger (`migrations/003_customer_overlap.sql`), `409 CUSTOMER_BUSY` |
 | Not built | payments, reminders, rescheduling (cancel + rebook), buffers between slots, lead-time limits, recurring bookings |
 

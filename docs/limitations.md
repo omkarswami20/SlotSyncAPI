@@ -4,7 +4,7 @@ Free-tier facts change. Re-check provider pages before relying on them.
 
 ## Free hosting (Render)
 - The service sleeps after about 15 minutes idle, so the first request after a quiet period takes around a minute.
-- One instance only. Rate limits are kept in memory per instance, so they reset on restart and would not be shared across several instances (a Redis store is the planned fix).
+- One instance only. `TRUST_PROXY_HOPS` must match the real number of proxies (see the README), or visitors share one address for the signup limit. Rate limits are kept in memory per instance, so they reset on restart and would not be shared across several instances (a Redis store is the planned fix).
 
 ## Database (Turso free tier)
 - Quotas apply per month. Rows scanned count as reads, so missing indexes use quota.
@@ -30,7 +30,7 @@ Free-tier facts change. Re-check provider pages before relying on them.
 - Accuracy has not been measured with a test set yet.
 
 ## Scheduling limits
-- Customer overlap is checked for their bookings as a customer. A consultant can still book someone else during one of their own sessions.
+- When a consultant is suspended, customers see the cancellation in the app only. There is no email yet.
 - No rescheduling, reminders, payments, buffers between sessions or recurring bookings.
 - Slot lists are computed on request (at most 31 days). That is cheap for one consultant but is not cached.
 

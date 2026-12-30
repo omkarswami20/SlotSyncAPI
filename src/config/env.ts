@@ -31,6 +31,9 @@ const schema = z.object({
   LLM_MODEL: z.string().optional(),
   // The platform's share of every booking.
   PLATFORM_COMMISSION_PERCENT: z.coerce.number().min(0).max(50).default(6),
+  // Production only: how many proxies stand between the visitor and this server. Too low and all
+  // visitors share one IP address (and its rate limits); too high and an address can be faked.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
   // Used only by `npm run seed:admin`
   ADMIN_EMAIL: z.string().email().optional(),
   ADMIN_PASSWORD: z.string().min(8).optional(),

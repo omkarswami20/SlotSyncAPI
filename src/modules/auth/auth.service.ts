@@ -43,10 +43,10 @@ export class AuthService {
     const passwordHash = found?.passwordHash ?? (await DUMMY_HASH);
     const ok = await argon2.verify(passwordHash, password);
     if (!found || !ok) {
-      throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
+      throw new AppError('INVALID_CREDENTIALS', 'Email or password is incorrect.');
     }
     if (found.user.status === 'suspended') {
-      throw new AppError(403, 'ACCOUNT_SUSPENDED', 'This account is suspended.');
+      throw new AppError('ACCOUNT_SUSPENDED', 'This account is suspended.');
     }
     const { token, hash, expiresAt } = this.newToken(); // new session id on every login
     await this.sessions.createSession(hash, found.user.id, expiresAt);
@@ -80,15 +80,11 @@ export class AuthService {
   ): Promise<void> {
     const found = await this.users.findById(user.id);
     if (!found || !(await argon2.verify(found.passwordHash, current))) {
-      throw new AppError(400, 'WRONG_PASSWORD', 'Current password is incorrect.');
+      throw new AppError('WRONG_PASSWORD', 'Current password is incorrect.');
     }
     await this.users.updatePasswordHash(user.id, await argon2.hash(next));
     // Sign out every other device after a password change.
     await this.sessions.deleteUserSessions(user.id, keepHash);
-  }
-
-  async revokeAllSessions(userId: string): Promise<void> {
-    await this.sessions.deleteUserSessions(userId);
   }
 
   pruneExpiredSessions(): Promise<number> {
@@ -130,7 +126,7 @@ export class AuthService {
       throw err;
     }
     const created = await this.users.findById(id);
-    if (!created) throw new AppError(500, 'INTERNAL_ERROR', 'Could not create account.');
+    if (!created) throw new AppError('INTERNAL_ERROR', 'Could not create account.');
     return { token, user: created.user };
   }
 }

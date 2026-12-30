@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import { originCheck } from './common/middleware/origin-check.ts';
 import { requestId } from './common/middleware/request-id.ts';
 import { requestLogger } from './common/middleware/request-logger.ts';
+import { requireJson } from './common/middleware/require-json.ts';
 import { ENV, type Env } from './config/env.ts';
 import { LOGGER } from './logging/logger.ts';
 import { setupDocs } from './openapi/setup-docs.ts';
@@ -26,7 +27,7 @@ export function configureApp(app: NestExpressApplication): void {
     .filter(Boolean);
 
   // Behind Render/other proxies: needed for correct client IPs, rate limits and secure cookies.
-  if (isProduction) app.set('trust proxy', 1);
+  if (isProduction) app.set('trust proxy', env.TRUST_PROXY_HOPS);
   app.disable('x-powered-by');
 
   app.use(requestId);
@@ -54,10 +55,11 @@ export function configureApp(app: NestExpressApplication): void {
       credentials: true,
       methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
       allowedHeaders: ['Content-Type'],
-      exposedHeaders: ['X-Request-Id'],
+      exposedHeaders: ['X-Request-Id', 'Retry-After'],
       maxAge: 600,
     });
   }
+  app.use('/api', requireJson);
   app.useBodyParser('json', { limit: '100kb' });
   app.use(cookieParser());
   app.use(

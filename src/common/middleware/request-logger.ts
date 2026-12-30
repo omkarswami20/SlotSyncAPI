@@ -5,6 +5,11 @@ import { pinoHttp } from 'pino-http';
 /** Express rewrites req.url inside mounted routers; originalUrl keeps the full path for logs. */
 const fullUrl = (req: { url?: string }) => (req as Request).originalUrl ?? req.url ?? '';
 
+const forwardedCount = (req: Request) =>
+  String(req.headers['x-forwarded-for'] ?? '')
+    .split(',')
+    .filter((part) => part.trim()).length;
+
 /** One log line per request. Must run after requestId. */
 export const requestLogger = (logger: Logger) =>
   pinoHttp({
@@ -17,7 +22,14 @@ export const requestLogger = (logger: Logger) =>
     },
     // One short line per request: no headers (they are noisy and can hold cookies).
     serializers: {
-      req: (req) => ({ id: req.id, method: req.method, url: fullUrl(req) }),
+      req: (req) => ({
+        id: req.id,
+        method: req.method,
+        url: fullUrl(req),
+        // Shows whether TRUST_PROXY_HOPS is right: `ip` must be the visitor's own address.
+        ip: (req.raw as Request).ip,
+        proxies: forwardedCount(req.raw as Request),
+      }),
       res: (res) => ({ statusCode: res.statusCode }),
     },
     customLogLevel: (_req, res, err) =>

@@ -19,6 +19,8 @@ services:
         sync: false # set in the Render dashboard: libsql://<db>-<org>.turso.io
       - key: TURSO_AUTH_TOKEN
         sync: false # set in the Render dashboard: a read-write token for the production DB
+      - key: TRUST_PROXY_HOPS
+        value: 1 # check after the first deploy, see "Deploying" in README.md
       - key: SESSION_TTL_HOURS
         value: 168
       - key: CORS_ORIGINS

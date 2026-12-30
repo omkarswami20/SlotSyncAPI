@@ -10,6 +10,15 @@ export interface Offering {
   active: boolean;
 }
 
+/** What a customer sees of a consultant. Headline and bio come from the approved application. */
+export interface CatalogConsultant {
+  id: string;
+  fullName: string;
+  headline: string | null;
+  bio: string | null;
+  services: Offering[];
+}
+
 const toOffering = (r: Record<string, unknown>): Offering => ({
   id: String(r.id),
   consultantId: String(r.consultant_id),
@@ -70,19 +79,24 @@ export class ServicesRepository {
   }
 
   /** Active consultants that offer at least one active service, with those services. */
-  async catalog(): Promise<{ id: string; fullName: string; services: Offering[] }[]> {
+  async catalog(): Promise<CatalogConsultant[]> {
     const res = await this.db.execute(
-      `SELECT s.*, u.full_name FROM services s
+      `SELECT s.*, u.full_name, a.headline, a.bio FROM services s
          JOIN users u ON u.id = s.consultant_id AND u.status = 'active'
          JOIN user_roles r ON r.user_id = u.id AND r.role = 'consultant'
+         LEFT JOIN consultant_applications a ON a.id = (
+           SELECT id FROM consultant_applications
+           WHERE user_id = u.id AND status = 'approved' ORDER BY reviewed_at DESC LIMIT 1)
          WHERE s.active = 1 ORDER BY u.full_name, s.created_at`,
     );
-    const byConsultant = new Map<string, { id: string; fullName: string; services: Offering[] }>();
+    const byConsultant = new Map<string, CatalogConsultant>();
     for (const row of res.rows) {
       const o = toOffering(row);
       const entry = byConsultant.get(o.consultantId) ?? {
         id: o.consultantId,
         fullName: String(row.full_name),
+        headline: row.headline == null ? null : String(row.headline),
+        bio: row.bio == null ? null : String(row.bio),
         services: [],
       };
       entry.services.push(o);

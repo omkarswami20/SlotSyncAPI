@@ -25,11 +25,13 @@ export class RateLimitGuard implements CanActivate {
     const name = this.reflector.get<LimiterName | undefined>(RATE_LIMIT_KEY, context.getHandler());
     if (!name) return true;
     const http = context.switchToHttp();
-    await new Promise<void>((resolve, reject) => {
-      void this.limiters[name](http.getRequest<Request>(), http.getResponse<Response>(), (err) =>
-        err ? reject(err) : resolve(),
-      );
-    });
+    for (const limiter of this.limiters[name]) {
+      await new Promise<void>((resolve, reject) => {
+        void limiter(http.getRequest<Request>(), http.getResponse<Response>(), (err) =>
+          err ? reject(err) : resolve(),
+        );
+      });
+    }
     return true;
   }
 }

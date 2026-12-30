@@ -51,9 +51,10 @@ A consultant account without the customer role cannot book.
 | Applications | one pending application per person; reviewed once |
 | Services | 15 to 240 minutes in steps of 5; fee 0 to 100,000 whole rupees; at most 20 active per consultant |
 | Hours | weekly rules in the consultant's time zone; rules on one day may not overlap; at most 50 rules |
-| Slots | generated on request, never stored; at most 31 days per request; only future slots |
+| Slots | generated on request, never stored; at most 31 days per request; from now to 90 days ahead; only times when both sides are free |
 | Booking | the start must be a slot the server would offer; nobody can book their own service |
-| Double booking | database triggers block an overlap for the consultant and for the customer |
+| Double booking | database triggers block an overlap for each person, as consultant or as customer |
+| Suspending | a consultant's future bookings are cancelled with a reason; unsuspending does not restore them |
 | Cancelling | only the two parties, only before the start; a cancelled booking never comes back |
 | Money | stored in paise; commission is 6% by default; price and commission are copied onto the booking |
 | Privacy | commission and earnings on a booking are shown to its consultant only; other people's bookings return 404 |
@@ -68,12 +69,12 @@ A consultant account without the customer role cannot book.
 | Roles | 4 roles, permission table, consultant approval | rejection reason |
 | Services | create, list, deactivate, fee | edit, reactivate, description, category |
 | Availability | weekly hours, time zone, daylight saving | days off, extra hours, buffer, minimum notice |
-| Booking | slots, book, list, cancel, race safety | reschedule, detail, filters, pages, completed, no-show |
+| Booking | slots, book, list in pages, cancel, race safety | reschedule, detail, more filters, completed, no-show |
 | Discovery | catalog, AI search | search, filters, public profile, reviews |
 | Messages | none | booking emails, reminders, calendar file |
 | Money | fee and commission recorded | payment, refund, payouts |
 | Admin | users, suspend, applications, earnings total | dashboard, booking list, audit log |
-| Platform | Swagger, health checks, CI, request IDs, rate limits | NestJS, hosting, shared rate limits, metrics |
+| Platform | Swagger, health checks, CI, request IDs, rate limits, NestJS | hosting, shared rate limits, metrics |
 
 ## 6. APIs that exist today
 
@@ -95,7 +96,7 @@ Base path `/api/v1`, except health. 29 documented endpoints.
 | `GET /availability/mine`, `PUT /availability/mine` | consultant | read or replace weekly hours |
 | `GET /bookings/slots` | customer | free slots |
 | `POST /bookings` | customer | book |
-| `GET /bookings` | customer, consultant | my bookings |
+| `GET /bookings?view=&page=&limit=` | customer, consultant | my bookings, in pages |
 | `POST /bookings/{id}/cancel` | the two parties | cancel |
 | `GET /bookings/platform-earnings` | admin | totals |
 | `GET /admin/users` | admin | users, in pages |
@@ -105,7 +106,7 @@ Base path `/api/v1`, except health. 29 documented endpoints.
 | `POST /ai/parse-booking-request` | customer | sentence to search filters |
 
 Every error has the same shape: `{ error: { code, message, details?, requestId } }`.
-(The rate limit reply currently leaves out `requestId`.)
+The full list of codes is in the README.
 
 ## 7. Pending work
 
@@ -115,13 +116,13 @@ Paths below are proposals. Each milestone is one or more small branches, each wi
 Same URLs, JSON, error codes, cookies, SQL and environment variables. No new features.
 - [x] Every existing HTTP test passes with its checks unchanged.
 - [x] The OpenAPI document lists the same 29 endpoints.
-- [ ] The web app works without a change.
+- [x] The web app works without a change (walked through in Chrome on 2026-12-31).
 
 ### M1. Booking basics (P1)
 | API | Purpose |
 | :-- | :-- |
 | `GET /bookings/{id}` | one booking, for its two parties |
-| `GET /bookings?status=&from=&to=&page=&limit=` | filters and pages |
+| `GET /bookings?status=&from=&to=` | more filters (view and pages are done) |
 | `POST /bookings/{id}/reschedule` | move to another free slot |
 | `POST /bookings/{id}/cancel` with an optional `reason` | say why |
 | `POST /bookings/{id}/complete`, `POST /bookings/{id}/no-show` | consultant closes a past session |
@@ -131,7 +132,7 @@ Same URLs, JSON, error codes, cookies, SQL and environment variables. No new fea
 - [ ] Price and commission do not change on a reschedule.
 - [ ] A cancelled or started booking cannot be rescheduled.
 - [ ] Only the consultant can mark completed or no-show, and only after the end time.
-- [ ] `GET /bookings` without filters still works for the present web app.
+- [x] `GET /bookings` without filters still works.
 
 Technical notes:
 - The overlap triggers fire on `INSERT` only. Reschedule needs matching `UPDATE OF start_at, end_at` triggers that ignore the row itself.
@@ -254,7 +255,7 @@ M7 hosting can happen any time after M0. The web app follows each milestone.
 | :-- | :-- |
 | Is there a cancellation deadline? | None until payments; then a full refund up to 24 hours before |
 | Who can reschedule? | The customer. The consultant cancels or asks |
-| What happens to future bookings when a consultant is suspended? | Today they stay. Suggested: cancel them and tell the customers |
+| What happens to future bookings when a consultant is suspended? | Decided: cancelled, and the customer sees why. An email follows in M4 |
 | Must an email be verified before booking? | Yes, once M4 is live |
 | Which email provider? | Decide at the start of M4 |
 | Does the platform keep its commission on a refund? | No |

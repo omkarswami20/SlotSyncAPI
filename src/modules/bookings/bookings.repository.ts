@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DB, type Db } from '../../db/client.ts';
 
 export type BookingStatus = 'confirmed' | 'cancelled';
+export type BookingView = 'upcoming' | 'history';
 
 export interface Booking {
   id: string;
@@ -12,18 +13,27 @@ export interface Booking {
   endAt: number;
   status: BookingStatus;
   cancelledAt: number | null;
+  /** Who cancelled: one of the two people, or the platform (an admin). */
+  cancelledBy: 'customer' | 'consultant' | 'platform' | null;
+  cancelReason: string | null;
   pricePaise: number;
   commissionPaise: number;
 }
 
 const SELECT = `SELECT b.id, b.consultant_id, b.customer_id, b.service_id, b.start_at, b.end_at,
-                       b.status, b.cancelled_at, b.price_paise, b.commission_paise,
+                       b.status, b.cancelled_at, b.cancelled_by, b.cancel_reason, b.price_paise, b.commission_paise,
                        co.full_name AS consultant_name, cu.full_name AS customer_name,
                        s.name AS service_name, s.duration_minutes
                 FROM bookings b
                 JOIN users co ON co.id = b.consultant_id
                 JOIN users cu ON cu.id = b.customer_id
                 JOIN services s ON s.id = b.service_id`;
+
+const cancelledBy = (r: Record<string, unknown>): Booking['cancelledBy'] => {
+  if (r.cancelled_by == null) return null;
+  if (r.cancelled_by === r.customer_id) return 'customer';
+  return r.cancelled_by === r.consultant_id ? 'consultant' : 'platform';
+};
 
 const toBooking = (r: Record<string, unknown>): Booking => ({
   id: String(r.id),
@@ -38,6 +48,8 @@ const toBooking = (r: Record<string, unknown>): Booking => ({
   endAt: Number(r.end_at),
   status: r.status === 'cancelled' ? 'cancelled' : 'confirmed',
   cancelledAt: r.cancelled_at == null ? null : Number(r.cancelled_at),
+  cancelledBy: cancelledBy(r),
+  cancelReason: r.cancel_reason == null ? null : String(r.cancel_reason),
   pricePaise: Number(r.price_paise),
   commissionPaise: Number(r.commission_paise),
 });
@@ -81,21 +93,37 @@ export class BookingsRepository {
     return row ? toBooking(row) : null;
   }
 
-  /** Bookings where the user is the customer or the consultant, soonest first. */
-  async listForUser(userId: string): Promise<Booking[]> {
-    const res = await this.db.execute({
-      sql: `${SELECT} WHERE b.customer_id = ? OR b.consultant_id = ? ORDER BY b.start_at`,
-      args: [userId, userId],
-    });
-    return res.rows.map(toBooking);
+  /**
+   * One page of the bookings where the user is the customer or the consultant.
+   * upcoming: confirmed and not started, soonest first. history: the rest, latest first.
+   */
+  async listForUser(
+    userId: string,
+    q: { view?: BookingView | undefined; now: number; limit: number; offset: number },
+  ): Promise<{ bookings: Booking[]; total: number }> {
+    const upcoming = "(b.status = 'confirmed' AND b.start_at > ?)";
+    const view = { upcoming: ` AND ${upcoming}`, history: ` AND NOT ${upcoming}` };
+    const where = `WHERE (b.customer_id = ? OR b.consultant_id = ?)${q.view ? view[q.view] : ''}`;
+    const args = [userId, userId, ...(q.view ? [q.now] : [])];
+    const order = q.view === 'history' ? 'DESC' : 'ASC';
+    const [page, count] = await Promise.all([
+      this.db.execute({
+        sql: `${SELECT} ${where} ORDER BY b.start_at ${order}, b.id LIMIT ? OFFSET ?`,
+        args: [...args, q.limit, q.offset],
+      }),
+      this.db.execute({ sql: `SELECT COUNT(*) AS n FROM bookings b ${where}`, args }),
+    ]);
+    return { bookings: page.rows.map(toBooking), total: Number(count.rows[0]?.n ?? 0) };
   }
 
-  /** Confirmed time ranges of a consultant that overlap [fromMs, toMs). */
-  async listBusy(consultantId: string, fromMs: number, toMs: number) {
+  /** Confirmed sessions of any of these people, on either side, that overlap [fromMs, toMs). */
+  async listBusy(userIds: string[], fromMs: number, toMs: number) {
+    const marks = userIds.map(() => '?').join(', ');
     const res = await this.db.execute({
       sql: `SELECT start_at, end_at FROM bookings
-              WHERE consultant_id = ? AND status = 'confirmed' AND start_at < ? AND end_at > ?`,
-      args: [consultantId, toMs, fromMs],
+              WHERE (consultant_id IN (${marks}) OR customer_id IN (${marks}))
+                AND status = 'confirmed' AND start_at < ? AND end_at > ?`,
+      args: [...userIds, ...userIds, toMs, fromMs],
     });
     return res.rows.map((r) => ({ startAt: Number(r.start_at), endAt: Number(r.end_at) }));
   }

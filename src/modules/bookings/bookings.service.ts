@@ -10,12 +10,19 @@ import { MAX_RANGE_DAYS } from '../availability/slots.ts';
 import { ServicesService } from '../services/services.service.ts';
 import { UsersService } from '../users/users.service.ts';
 import { BookingsRepository, type Booking } from './bookings.repository.ts';
-import type { CreateBookingInput, SlotsQuery } from './bookings.schemas.ts';
+import type { CreateBookingInput, ListBookingsQuery, SlotsQuery } from './bookings.schemas.ts';
 
 export type { Booking };
 
+/** How far ahead people can book. Schedules and prices are not reliable beyond that. */
+export const MAX_DAYS_AHEAD = 90;
+const DAY_MS = 86_400_000;
+
 const overlaps = (a: { startAt: number; endAt: number }, b: { startAt: number; endAt: number }) =>
   a.startAt < b.endAt && a.endAt > b.startAt;
+
+const slotTaken = () =>
+  conflict('SLOT_TAKEN', 'That time was just taken. Please choose another one.');
 
 /** Free slots, booking and cancelling. The double-booking guard lives in the database. */
 @Injectable()
@@ -29,20 +36,20 @@ export class BookingsService {
     @Inject(CLOCK) private readonly now: Clock,
   ) {}
 
-  async listSlots(input: SlotsQuery) {
+  /** Times this customer can really book: the consultant and the customer are both free. */
+  async listSlots(customer: AuthUser, input: SlotsQuery) {
     const from = parseLocalDate(input.from);
     const to = parseLocalDate(input.to);
     if (!from || !to) throw badRequest('Dates must be YYYY-MM-DD.');
-    const service = await this.services.findActive(input.serviceId);
-    if (!service || service.consultantId !== input.consultantId) {
-      throw notFound('Service not found.');
-    }
+    const service = await this.requireBookable(input.serviceId);
+    if (service.consultantId !== input.consultantId) throw notFound('Service not found.');
     try {
       const { timezone, slots } = await this.freeSlots(
         input.consultantId,
         service.durationMinutes,
         from,
         to,
+        [customer.id],
       );
       return { timezone, slots };
     } catch (err) {
@@ -56,24 +63,21 @@ export class BookingsService {
   }
 
   async book(customer: AuthUser, input: CreateBookingInput): Promise<Booking | null> {
-    const service = await this.services.findActive(input.serviceId);
-    if (!service) throw notFound('Service not found.');
+    const service = await this.requireBookable(input.serviceId);
     const consultantId = service.consultantId;
     if (consultantId === customer.id) {
       throw conflict('CANNOT_BOOK_SELF', 'You cannot book your own service.');
-    }
-    const consultant = await this.users.findById(consultantId);
-    if (
-      !consultant ||
-      consultant.user.status !== 'active' ||
-      !consultant.user.roles.includes('consultant')
-    ) {
-      throw notFound('Service not found.');
     }
 
     // The requested start must be one of the slots the server itself would offer.
     // The client never decides what a valid slot is.
     const startAt = Date.parse(input.startAt);
+    if (startAt > this.latestStart()) {
+      throw new AppError(
+        'TOO_FAR_AHEAD',
+        `You can book at most ${MAX_DAYS_AHEAD} days ahead. Choose an earlier time.`,
+      );
+    }
     const day = new Date(startAt);
     const utcDay: LocalDate = {
       year: day.getUTCFullYear(),
@@ -88,10 +92,8 @@ export class BookingsService {
     );
     const slot = slots.find((s) => s.startAt === startAt);
     if (!slot) {
-      if (allowed.some((a) => a.startAt === startAt)) {
-        throw conflict('SLOT_TAKEN', 'That slot was just booked by someone else.');
-      }
-      throw new AppError(422, 'INVALID_SLOT', 'That time is not an available slot.');
+      if (allowed.some((a) => a.startAt === startAt)) throw slotTaken();
+      throw new AppError('INVALID_SLOT', 'That time is not an available slot.');
     }
 
     const id = randomUUID();
@@ -109,18 +111,25 @@ export class BookingsService {
     } catch (err) {
       // The database triggers have the last word, also when two requests race.
       if (err instanceof Error && /CUSTOMER_BUSY/.test(err.message)) {
-        throw conflict('CUSTOMER_BUSY', 'You already have a booking at that time.');
+        throw conflict('CUSTOMER_BUSY', 'You already have a session at that time.');
       }
-      if (err instanceof Error && /SLOT_TAKEN/.test(err.message)) {
-        throw conflict('SLOT_TAKEN', 'That slot was just booked by someone else.');
+      if (err instanceof Error && /SLOT_TAKEN/.test(err.message)) throw slotTaken();
+      if (err instanceof Error && /CONSULTANT_INACTIVE/.test(err.message)) {
+        throw notFound('Service not found.');
       }
       throw err;
     }
     return this.bookings.findById(id);
   }
 
-  listMine(userId: string): Promise<Booking[]> {
-    return this.bookings.listForUser(userId);
+  async listMine(userId: string, { view, page, limit }: ListBookingsQuery) {
+    const { bookings, total } = await this.bookings.listForUser(userId, {
+      view,
+      now: this.now(),
+      limit,
+      offset: (page - 1) * limit,
+    });
+    return { bookings, page, limit, total };
   }
 
   async platformEarnings() {
@@ -146,8 +155,27 @@ export class BookingsService {
     return this.bookings.findById(id);
   }
 
+  private latestStart(): number {
+    return this.now() + MAX_DAYS_AHEAD * DAY_MS;
+  }
+
+  /** An active service of an active consultant. Anything else does not exist for a customer. */
+  private async requireBookable(serviceId: string) {
+    const service = await this.services.findActive(serviceId);
+    const consultant = service && (await this.users.findById(service.consultantId));
+    if (
+      !consultant ||
+      consultant.user.status !== 'active' ||
+      !consultant.user.roles.includes('consultant')
+    ) {
+      throw notFound('Service not found.');
+    }
+    return service;
+  }
+
   /**
-   * `allowed`: slots the weekly rules give in the future. `slots`: those not already taken.
+   * `allowed`: slots the weekly rules give, from now until the booking limit. `slots`: those where
+   * the consultant, and everybody in `alsoFree`, has no other session.
    * The difference is what tells "someone just took it" apart from "that was never a slot".
    */
   private async freeSlots(
@@ -155,6 +183,7 @@ export class BookingsService {
     durationMinutes: number,
     from: LocalDate,
     to: LocalDate,
+    alsoFree: string[] = [],
   ) {
     const { timezone, slots } = await this.availability.slotsFor(
       consultantId,
@@ -162,11 +191,11 @@ export class BookingsService {
       from,
       to,
     );
-    const allowed = slots.filter((s) => s.startAt > this.now());
+    const allowed = slots.filter((s) => s.startAt > this.now() && s.startAt <= this.latestStart());
     if (allowed.length === 0) return { timezone, allowed, slots: [] };
     const first = allowed[0]!.startAt;
     const last = allowed[allowed.length - 1]!.endAt;
-    const busy = await this.bookings.listBusy(consultantId, first, last);
+    const busy = await this.bookings.listBusy([consultantId, ...alsoFree], first, last);
     return { timezone, allowed, slots: allowed.filter((s) => !busy.some((b) => overlaps(s, b))) };
   }
 }

@@ -106,14 +106,29 @@ Interactive docs with request examples: `/docs` (Swagger UI) and `/openapi.json`
 | GET / PUT   | `/availability/mine`                                    | consultant           |
 | GET         | `/bookings/slots?consultantId=&serviceId=&from=&to=`    | customer, consultant |
 | POST        | `/bookings`                                             | customer, consultant |
-| GET         | `/bookings` (my bookings, either side)                  | customer, consultant |
+| GET         | `/bookings?view=&page=&limit=` (mine, either side)      | customer, consultant |
 | POST        | `/bookings/:id/cancel`                                  | the two parties      |
 | GET         | `/admin/users?page=&limit=`                             | admin                |
 | POST        | `/admin/users/:id/suspend`, `/unsuspend`                | admin                |
 | GET         | `/admin/consultant-applications?status=`                | admin                |
 | POST        | `/admin/consultant-applications/:id/approve`, `/reject` | admin                |
 
-Status codes: `401` not logged in, `403` wrong role or suspended, `404` unknown (or not yours), `400` validation, `409` conflict (duplicate email, already reviewed, `SLOT_TAKEN`, `ALREADY_CANCELLED`), `422` `INVALID_SLOT` (not a slot the server offers).
+| Status | Codes                                                                                                                                                                                                      | Meaning                                                       |
+| :----- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------ |
+| `400`  | `VALIDATION_ERROR` (with `details`), `INVALID_JSON`, `BAD_REQUEST`, `WRONG_PASSWORD`                                                                                                                       | the request is wrong                                          |
+| `401`  | `UNAUTHENTICATED`, `INVALID_CREDENTIALS`                                                                                                                                                                   | not logged in, session ended, or wrong email or password      |
+| `403`  | `FORBIDDEN`, `ACCOUNT_SUSPENDED`                                                                                                                                                                           | logged in but not allowed                                     |
+| `404`  | `NOT_FOUND`                                                                                                                                                                                                | unknown, or not yours                                         |
+| `409`  | `EMAIL_TAKEN`, `APPLICATION_PENDING`, `ALREADY_REVIEWED`, `TOO_MANY_SERVICES`, `RULE_OVERLAP`, `SLOT_TAKEN`, `CUSTOMER_BUSY`, `CANNOT_BOOK_SELF`, `ALREADY_CANCELLED`, `CANNOT_SUSPEND_SELF`, `LAST_ADMIN` | valid, but conflicts with the current state                   |
+| `413`  | `PAYLOAD_TOO_LARGE`                                                                                                                                                                                        | body over 100 kB                                              |
+| `415`  | `UNSUPPORTED_MEDIA_TYPE`                                                                                                                                                                                   | the body is not JSON                                          |
+| `422`  | `INVALID_SLOT`, `TOO_FAR_AHEAD`                                                                                                                                                                            | not a slot the server offers, or more than 90 days ahead      |
+| `429`  | `RATE_LIMITED`                                                                                                                                                                                             | wait for the seconds in `Retry-After`                         |
+| `500`  | `INTERNAL_ERROR`                                                                                                                                                                                           | a bug: the log line has the same `requestId`                  |
+| `502`  | `AI_UNAVAILABLE`                                                                                                                                                                                           | the AI provider failed                                        |
+| `503`  | `SERVICE_UNAVAILABLE`, `AI_NOT_CONFIGURED`                                                                                                                                                                 | the database is busy or unreachable (try again), or AI is off |
+
+The list lives in `src/common/errors.ts`; a code always has the same status.
 
 ### How a booking works
 
@@ -159,6 +174,7 @@ The session is an `HttpOnly` cookie. Whether the browser sends it depends on whe
 3. Set `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` and `CORS_ORIGINS` (your frontend URL) in the Render dashboard. `NODE_ENV=production` is already set.
 4. On first boot the server applies migrations automatically. Create the first admin once from a shell with `ADMIN_EMAIL` and `ADMIN_PASSWORD` set: `npm run build && npm run seed:admin:prod`.
 5. Deploy **SlotsyncWeb** and point it at this API (see that repository's README).
+6. **Check the visitor's address.** Open the deployed web app, then find that request in the Render log. `req.ip` must be your own public IP address. If it is another address, a proxy is being counted as the visitor and everybody shares one signup limit: raise `TRUST_PROXY_HOPS` by one and check again. Do not set it higher than needed, because then a visitor can fake their address.
 
 A Dockerfile is included as an alternative: `docker build -f deploy/Dockerfile .` See `docs/limitations.md` for free-tier caveats.
 

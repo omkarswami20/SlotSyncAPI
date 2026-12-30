@@ -14,9 +14,11 @@ import {
 import {
   bookingIdParam,
   createBookingSchema,
+  listBookingsQuery,
   slotsQuery,
   type BookingIdParam,
   type CreateBookingInput,
+  type ListBookingsQuery,
   type SlotsQuery,
 } from './bookings.schemas.ts';
 import { BookingsService, type Booking } from './bookings.service.ts';
@@ -41,6 +43,8 @@ const present = (b: Booking | null, viewerId: string) =>
     endAt: iso(b.endAt),
     status: b.status,
     cancelledAt: b.cancelledAt === null ? null : iso(b.cancelledAt),
+    cancelledBy: b.cancelledBy,
+    cancelReason: b.cancelReason,
   };
 
 @ApiTags('Bookings')
@@ -53,13 +57,16 @@ export class BookingsController {
   @ApiOperation({
     summary: 'List free slots',
     description:
-      "Slots the consultant offers for that service between two calendar dates (inclusive, in the consultant's time zone, at most 31 days). Past and already-booked slots are left out.",
+      "Slots the consultant offers for that service between two calendar dates (inclusive, in the consultant's time zone, at most 31 days). Left out: past times, times more than 90 days ahead, and times when the consultant or you already have a session.",
   })
   @ApiZodQuery(slotsQuery)
   @ApiJson(200, 'SlotList', 'Free slots in UTC')
   @ApiErrors(400, 404)
-  async listSlots(@Query(new ZodValidationPipe(slotsQuery)) query: SlotsQuery) {
-    const { timezone, slots } = await this.bookings.listSlots(query);
+  async listSlots(
+    @CurrentUser() user: AuthUser,
+    @Query(new ZodValidationPipe(slotsQuery)) query: SlotsQuery,
+  ) {
+    const { timezone, slots } = await this.bookings.listSlots(user, query);
     return {
       timezone,
       slots: slots.map((s) => ({ startAt: iso(s.startAt), endAt: iso(s.endAt) })),
@@ -79,7 +86,7 @@ export class BookingsController {
   @ApiOperation({
     summary: 'Book a slot',
     description:
-      '`startAt` must be a slot from `/bookings/slots`. `409 SLOT_TAKEN` if someone else got it first, `409 CUSTOMER_BUSY` if you already have a booking that overlaps it (with any consultant), `409 CANNOT_BOOK_SELF` for your own service, `422 INVALID_SLOT` if it was never a slot.',
+      '`startAt` must be a slot from `/bookings/slots`. `409 SLOT_TAKEN` if someone else got it first, `409 CUSTOMER_BUSY` if you already have a session that overlaps it (on either side), `409 CANNOT_BOOK_SELF` for your own service, `422 INVALID_SLOT` if it was never a slot, `422 TOO_FAR_AHEAD` beyond 90 days.',
   })
   @ApiZodBody(createBookingSchema, {
     serviceId: '00000000-0000-4000-8000-000000000000',
@@ -87,7 +94,11 @@ export class BookingsController {
   })
   @ApiJson(201, 'BookingEnvelope', 'Booked')
   @ApiErrors(400, 404, 409)
-  @ApiJson(422, 'Error', 'Not an available slot (code INVALID_SLOT)')
+  @ApiJson(
+    422,
+    'Error',
+    'Not an available slot (INVALID_SLOT), or more than 90 days ahead (TOO_FAR_AHEAD)',
+  )
   async book(
     @CurrentUser() user: AuthUser,
     @Body(new ZodValidationPipe(createBookingSchema)) input: CreateBookingInput,
@@ -98,10 +109,15 @@ export class BookingsController {
   @Get()
   @RequirePermission('booking:read_own')
   @ApiOperation({ summary: 'My bookings (as customer or as consultant)' })
-  @ApiJson(200, 'BookingList', 'Soonest first')
-  async listMine(@CurrentUser() user: AuthUser) {
-    const bookings = await this.bookings.listMine(user.id);
-    return { bookings: bookings.map((b) => present(b, user.id)) };
+  @ApiZodQuery(listBookingsQuery)
+  @ApiJson(200, 'BookingList', 'One page of bookings')
+  @ApiErrors(400)
+  async listMine(
+    @CurrentUser() user: AuthUser,
+    @Query(new ZodValidationPipe(listBookingsQuery)) query: ListBookingsQuery,
+  ) {
+    const { bookings, ...page } = await this.bookings.listMine(user.id, query);
+    return { bookings: bookings.map((b) => present(b, user.id)), ...page };
   }
 
   @Post(':id/cancel')

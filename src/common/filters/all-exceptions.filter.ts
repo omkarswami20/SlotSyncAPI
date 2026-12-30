@@ -1,6 +1,5 @@
 import {
   Catch,
-  HttpException,
   Inject,
   NotFoundException,
   type ArgumentsHost,
@@ -10,6 +9,7 @@ import type { Request, Response } from 'express';
 import type { Logger } from 'pino';
 import { LOGGER } from '../../logging/logger.ts';
 import { AppError, notFound } from '../errors.ts';
+import { toAppError } from './to-app-error.ts';
 
 /** Turns everything that is thrown into the one error format of this API. */
 @Catch()
@@ -19,45 +19,26 @@ export class AllExceptionsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
     const req = http.getRequest<Request>();
-    const { status, code, message, details } = this.toAppError(exception, req);
-    http
-      .getResponse<Response>()
-      .status(status)
-      .json({
-        error: {
-          code,
-          message,
-          details,
-          // The rate limit reply has never had a request ID, and clients see the same body as before.
-          requestId: code === 'RATE_LIMITED' ? undefined : req.requestId,
-        },
-      });
+    const res = http.getResponse<Response>();
+    const { status, code, message, details } = this.resolve(exception, req);
+
+    if (code === 'SERVICE_UNAVAILABLE') res.setHeader('Retry-After', '2');
+    res.status(status).json({ error: { code, message, details, requestId: req.requestId } });
   }
 
-  private toAppError(exception: unknown, req: Request): AppError {
-    if (exception instanceof AppError) return exception;
-
+  private resolve(exception: unknown, req: Request): AppError {
     // Nest throws this when no route matches; our own code throws notFound().
     if (exception instanceof NotFoundException) {
       const path = req.path.replace(/^\/api(?=\/|$)/i, '') || '/';
       return notFound(`Route ${req.method} ${path} not found.`);
     }
 
-    switch (bodyParserErrorType(exception)) {
-      case 'entity.parse.failed':
-        return new AppError(400, 'INVALID_JSON', 'Request body is not valid JSON.');
-      case 'entity.too.large':
-        return new AppError(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large.');
+    const known = toAppError(exception);
+    // Our own AppErrors were logged, if needed, where they were thrown.
+    if (!known || (known.status >= 500 && known !== exception)) {
+      this.logger.error({ err: exception, requestId: req.requestId }, 'Unhandled error');
     }
-
-    // Unexpected: log everything, tell the client nothing internal.
-    this.logger.error({ err: exception, requestId: req.requestId }, 'Unhandled error');
-    return new AppError(500, 'INTERNAL_ERROR', 'Something went wrong.');
+    // Unexpected: tell the client nothing internal.
+    return known ?? new AppError('INTERNAL_ERROR', 'Something went wrong.');
   }
-}
-
-/** Nest wraps errors of the JSON body parser in an HttpException and keeps the original as cause. */
-function bodyParserErrorType(exception: unknown): unknown {
-  const cause = exception instanceof HttpException ? exception.cause : null;
-  return cause && typeof cause === 'object' && 'type' in cause ? cause.type : undefined;
 }

@@ -18,7 +18,7 @@ export class LlmClient {
   async completeJson(system: string, user: string): Promise<unknown> {
     const { LLM_API_KEY, LLM_BASE_URL, LLM_MODEL } = this.env;
     if (!LLM_API_KEY || !LLM_MODEL) {
-      throw new AppError(503, 'AI_NOT_CONFIGURED', 'AI search is not set up on this server.');
+      throw new AppError('AI_NOT_CONFIGURED', 'AI search is not set up on this server.');
     }
     try {
       const res = await fetch(`${LLM_BASE_URL.replace(/\/$/, '')}/chat/completions`, {
@@ -53,7 +53,6 @@ export class LlmClient {
         'AI request failed',
       );
       throw new AppError(
-        502,
         'AI_UNAVAILABLE',
         'The AI search is not available right now. Pick from the lists.',
       );

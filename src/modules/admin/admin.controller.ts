@@ -36,7 +36,7 @@ export class AdminController {
   @ApiOperation({
     summary: 'Suspend a user',
     description:
-      'Blocks login and immediately revokes every session of that user. You cannot suspend yourself or the last active admin.',
+      'Blocks login and immediately revokes every session of that user. If the user is a consultant, their future bookings are cancelled with a reason that the customer can see; unsuspending does not bring them back. You cannot suspend yourself or the last active admin.',
   })
   @ApiIdParam()
   @ApiNoContentResponse({ description: 'User suspended' })
