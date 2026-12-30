@@ -52,11 +52,11 @@ src/
 | Table | Purpose |
 | :-- | :-- |
 | `users` | account, Argon2id password hash, status (active / suspended) |
-| `user_roles` | roles per user (`customer`, `consultant`, `admin`) |
+| `user_roles` | roles per user (`customer`, `applicant`, `consultant`, `admin`) |
 | `sessions` | SHA-256 hash of the session token, user, expiry; indexed by user and expiry |
 | `consultant_applications` | customer -> consultant request with status pending / approved / rejected |
 | `consultant_profiles` | a consultant's IANA time zone |
-| `services` | what a consultant offers: name and duration |
+| `services` | what a consultant offers: name, duration and fee |
 | `availability_rules` | weekly working hours as local minutes, overlap guarded by a trigger |
 | `bookings` | UTC start/end, confirmed or cancelled, double-booking guarded by a trigger |
 
@@ -98,7 +98,7 @@ OpenAPI 3.0.3 generated from the same Zod schemas that validate requests, served
 
 ## 9. Testing
 
-33 integration tests (Vitest + Supertest) against a real SQLite file: signup/login/logout, session behaviour, RBAC matrix, suspension revoking sessions, CORS preflight and rejection, docs, error format. CI runs typecheck, lint and tests.
+Unit and integration tests (Vitest + Supertest) against a real SQLite file: signup/login/logout, session behaviour, RBAC matrix, suspension revoking sessions, CORS preflight and rejection, docs, error format. CI runs typecheck, lint and tests.
 
 ## 10. Deployment
 
@@ -107,7 +107,6 @@ Render web service + Turso database, configured by environment variables (valida
 ## 11. Known limitations (honest list)
 
 - Rate limiting is in-memory: per instance, resets on restart. A multi-instance setup needs Redis.
-- Expired sessions are rejected but not yet purged by a background job.
 - No email verification or password reset yet.
-- No bookings, availability or payments yet.
+- No payments, reminders or rescheduling yet. The full list is in `PRD.md`.
 - Render free tier sleeps after inactivity (cold starts). See `limitations.md`.

@@ -1,6 +1,6 @@
 # Plan: LLM and cloud work (SlotSync API)
 
-Status: **planned, not started.** This is a weekend learning plan. Only put an item on the resume after
+Status: **Goal 1 (AI search) is built**, see `src/modules/ai`. Goal 2 (cloud) is not started. This is a weekend learning plan. Only put an item on the resume after
 I have built it and can explain every step. The main plan lives in the Vistora API repo
 (`docs/cloud-and-llm-plan.md`); this file covers what is specific to SlotSync.
 

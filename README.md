@@ -59,7 +59,7 @@ A consultant sets a fee in rupees per service. Each booking stores the fee and t
 
 ## Not built yet
 
-Payments, reminders and email, rescheduling, buffers between sessions, recurring bookings, Redis-backed rate limiting, metrics. See `docs/limitations.md`.
+Payments, reminders and email, rescheduling, buffers between sessions, recurring bookings, Redis-backed rate limiting, metrics. See `docs/PRD.md` for the full list and order, and `docs/limitations.md`.
 
 ## Quick start
 
