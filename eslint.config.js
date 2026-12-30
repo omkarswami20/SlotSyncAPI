@@ -15,7 +15,7 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },
   },
-  // Layering rules. Direction of dependencies: routes -> service -> repository -> db.
+  // Layering rules. Direction of dependencies: controller -> service -> repository -> db.
   {
     files: ['src/modules/**/*.ts'],
     rules: {
@@ -24,7 +24,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['../*/repository.ts', '../../modules/*/repository.ts'],
+              group: ['../*/*.repository.ts', '**/modules/*/*.repository.ts'],
               message: "Never import another module's repository. Use that module's service.",
             },
           ],
@@ -33,19 +33,19 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/modules/**/routes.ts'],
+    files: ['src/modules/**/*.controller.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
             {
-              group: ['**/repository.ts'],
-              message: 'Routes only call services. Put the logic in the module service.',
+              group: ['**/*.repository.ts'],
+              message: 'Controllers only call services. Put the logic in the module service.',
             },
             {
-              group: ['../*/*.ts', '!../*/index.ts'],
-              message: "Routes must not reach into other modules' files.",
+              group: ['../*/*.ts'],
+              message: "Controllers use their own module's service, not other modules' files.",
             },
           ],
         },

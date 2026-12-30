@@ -11,8 +11,10 @@ import { setupDocs } from './openapi/setup-docs.ts';
 
 export const appOptions: NestApplicationOptions = {
   bodyParser: false, // configureApp adds the JSON parser at the right place in the chain
-  logger: ['fatal', 'error', 'warn'], // no framework start-up lines between our own log lines
-  abortOnError: false, // let start-up errors reach the caller instead of aborting the process
+  // Start-up errors are thrown to the caller and request errors reach AllExceptionsFilter, so
+  // Nest's own logger would only repeat them in a second log format.
+  logger: false,
+  abortOnError: false,
 };
 
 /** Everything that runs before the routes. The order of these lines is the order of a request. */
