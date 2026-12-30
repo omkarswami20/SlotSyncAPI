@@ -10,7 +10,7 @@ import { ENV, loadEnv } from '../../src/config/env.ts';
 import { AdminService } from '../../src/modules/admin/admin.service.ts';
 import type { AuthService } from '../../src/modules/auth/auth.service.ts';
 import { SessionPruneJob } from '../../src/modules/auth/session-prune.job.ts';
-import { createTestContext } from '../helpers.ts';
+import { createTestContext, signedUpAgent } from '../helpers.ts';
 
 describe('module wiring', () => {
   it('mounts features under /api/v1 and health at the root', async () => {
@@ -19,6 +19,16 @@ describe('module wiring', () => {
     await request(ctx.app).get('/api/v1/health').expect(404);
     await request(ctx.app).get('/api/v1/auth/me').expect(401);
     await request(ctx.app).get('/auth/me').expect(404);
+    await ctx.cleanup();
+  });
+
+  it('hides unknown paths of private areas from anonymous callers', async () => {
+    const ctx = await createTestContext();
+    await request(ctx.app).get('/api/v1/admin/nope').expect(401);
+    await request(ctx.app).get('/api/v1/services').expect(401); // only POST exists
+    const { agent } = await signedUpAgent(ctx, 'curious@example.com');
+    await agent.get('/api/v1/admin/nope').expect(404);
+    await agent.get('/api/v1/services').expect(404);
     await ctx.cleanup();
   });
 
