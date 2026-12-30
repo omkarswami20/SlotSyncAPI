@@ -1,7 +1,7 @@
 import express from 'express';
 import request from 'supertest';
 import { describe, it } from 'vitest';
-import { createLimiters } from '../../src/common/middleware/rateLimit.ts';
+import { createLimiters } from '../../src/common/rate-limiters.ts';
 
 function loginApp() {
   const app = express();

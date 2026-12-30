@@ -2,17 +2,18 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
 import argon2 from 'argon2';
-import { pino } from 'pino';
+import type { Express } from 'express';
 import request from 'supertest';
-import { createApp } from '../src/app.ts';
-import { loadEnv } from '../src/config/env.ts';
-import { createDb, type Db } from '../src/db/client.ts';
-import { runMigrations } from '../src/db/migrate.ts';
-import { modules } from '../src/modules/index.ts';
+import { AppModule } from '../src/app.module.ts';
+import { appOptions, configureApp } from '../src/app.setup.ts';
+import { ENV, loadEnv } from '../src/config/env.ts';
+import { DB, type Db } from '../src/db/client.ts';
 
 export interface TestContext {
-  app: ReturnType<typeof createApp>['app'];
+  app: Express;
   db: Db;
   cleanup: () => Promise<void>;
 }
@@ -29,14 +30,18 @@ export async function createTestContext(
     TURSO_DATABASE_URL: `file:${dbFile}`,
     ...overrides,
   });
-  const db = createDb(env);
-  await runMigrations(db);
-  const { app } = createApp({ db, env, logger: pino({ level: 'silent' }), modules });
+  const testingModule = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(ENV)
+    .useValue(env)
+    .compile();
+  const app = testingModule.createNestApplication<NestExpressApplication>(appOptions);
+  configureApp(app);
+  await app.init();
   return {
-    app,
-    db,
+    app: app.getHttpAdapter().getInstance(),
+    db: app.get<Db>(DB),
     cleanup: async () => {
-      db.close();
+      await app.close(); // also closes the database
       // Windows may still hold the SQLite file briefly; leftover temp files are harmless.
       await rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(
         () => undefined,
