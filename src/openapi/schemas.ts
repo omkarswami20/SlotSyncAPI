@@ -90,8 +90,31 @@ export const schemas = {
       status: { type: 'string', enum: ['pending', 'approved', 'rejected'] },
       createdAt: { type: 'integer', description: 'UTC epoch milliseconds' },
       reviewedAt: { type: 'integer', nullable: true, description: 'UTC epoch milliseconds' },
+      rejectionReason: { type: 'string', nullable: true },
     },
   },
+  ParsedRequest: {
+    type: 'object',
+    properties: {
+      date: { type: 'string', format: 'date', nullable: true },
+      partOfDay: {
+        type: 'string',
+        nullable: true,
+        enum: ['morning', 'afternoon', 'evening', null],
+      },
+      consultantId: { type: 'string', format: 'uuid', nullable: true },
+      serviceId: { type: 'string', format: 'uuid', nullable: true },
+    },
+  },
+  PlatformEarnings: {
+    type: 'object',
+    properties: {
+      bookings: { type: 'integer' },
+      grossInr: { type: 'number' },
+      commissionInr: { type: 'number' },
+    },
+  },
+  AiStatus: { type: 'object', properties: { available: { type: 'boolean' } } },
   ApplicationEnvelope: { type: 'object', properties: { application: ref('Application') } },
   ApplicationList: {
     type: 'object',
@@ -120,7 +143,10 @@ export const schemas = {
   ServiceEnvelope: { type: 'object', properties: { service: ref('Service') } },
   ServiceList: {
     type: 'object',
-    properties: { services: { type: 'array', items: ref('Service') } },
+    properties: {
+      services: { type: 'array', items: ref('Service') },
+      commissionPercent: { type: 'number', description: 'The part of the platform, e.g. 6' },
+    },
   },
   Rating: {
     type: 'object',
@@ -354,6 +380,12 @@ export const schemas = {
       consultantTimezone: { type: 'string', nullable: true, example: 'Asia/Kolkata' },
       customerTimezone: { type: 'string', nullable: true, example: 'America/New_York' },
       status: { type: 'string', enum: ['confirmed', 'cancelled'] },
+      priceInr: { type: 'number', description: 'The fee agreed when it was booked' },
+      commissionInr: {
+        type: 'number',
+        description: 'The part of the platform. Only the consultant gets this field',
+      },
+      earningsInr: { type: 'number', description: 'The rest. Only for the consultant' },
       cancelledAt: { type: 'string', format: 'date-time', nullable: true },
       cancelledBy: {
         type: 'string',

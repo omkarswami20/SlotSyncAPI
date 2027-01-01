@@ -12,6 +12,13 @@ export const applicationsQuery = z.object({
     .describe('Filter by status. Omit for all.'),
 });
 
+/** The body may be left out, as it was before there was a reason. */
+export const rejectSchema = z
+  .object({
+    reason: z.string().trim().max(500, 'Use at most 500 characters.').optional(),
+  })
+  .optional();
+
 export const idParam = z.object({ id: z.string().uuid() });
 
 export {
@@ -23,4 +30,5 @@ export {
 
 export type ListUsersQuery = z.output<typeof listUsersQuery>;
 export type ApplicationsQuery = z.output<typeof applicationsQuery>;
+export type RejectInput = z.output<typeof rejectSchema>;
 export type IdParam = z.output<typeof idParam>;

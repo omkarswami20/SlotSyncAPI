@@ -38,7 +38,7 @@ const SELECT = `SELECT b.id, b.consultant_id, b.customer_id, b.service_id, b.sta
                        co.full_name AS consultant_name, cu.full_name AS customer_name,
                        COALESCE(cop.timezone, co.timezone) AS consultant_timezone,
                        COALESCE(cu.timezone, cup.timezone) AS customer_timezone,
-                       s.name AS service_name, s.duration_minutes,
+                       s.name AS service_name,
                        r.rating, r.comment, r.created_at AS reviewed_at
                 FROM bookings b
                 JOIN users co ON co.id = b.consultant_id
@@ -61,7 +61,8 @@ const toBooking = (r: Record<string, unknown>): Booking => ({
   service: {
     id: String(r.service_id),
     name: String(r.service_name),
-    durationMinutes: Number(r.duration_minutes),
+    // What was booked. The service may have another length by now.
+    durationMinutes: (Number(r.end_at) - Number(r.start_at)) / 60_000,
   },
   startAt: Number(r.start_at),
   endAt: Number(r.end_at),

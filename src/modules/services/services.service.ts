@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { conflict, notFound } from '../../common/errors.ts';
 import { AppEvents } from '../../events/app-events.ts';
 import { ServicesRepository } from './services.repository.ts';
-import type { CreateServiceInput } from './services.schemas.ts';
+import type { CreateServiceInput, UpdateServiceInput } from './services.schemas.ts';
 
 /** For modules that join services into their own queries. */
 export { toOffering, type Offering } from './services.repository.ts';
@@ -29,6 +29,14 @@ export class ServicesService {
 
   listMine(consultantId: string) {
     return this.services.listForConsultant(consultantId);
+  }
+
+  /** For new bookings. A booked session keeps its length and its fee. */
+  async update(consultantId: string, id: string, input: UpdateServiceInput) {
+    const service = await this.services.update(id, consultantId, input);
+    if (!service) throw notFound('Service not found.');
+    this.events.publish({ name: 'slots', consultantId });
+    return service;
   }
 
   async deactivate(consultantId: string, id: string): Promise<void> {

@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.ts';
 import { RateLimit } from '../../common/decorators/rate-limit.decorator.ts';
@@ -6,17 +6,25 @@ import { RequestId } from '../../common/decorators/request-id.decorator.ts';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator.ts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.ts';
 import type { AuthUser } from '../../common/types.ts';
-import { ApiErrors, ApiIdParam, ApiJson, ApiZodQuery } from '../../openapi/decorators.ts';
+import {
+  ApiErrors,
+  ApiIdParam,
+  ApiJson,
+  ApiZodBody,
+  ApiZodQuery,
+} from '../../openapi/decorators.ts';
 import {
   applicationsQuery,
   failedNotificationsQuery,
   idParam,
   listUsersQuery,
+  rejectSchema,
   statsQuery,
   type ApplicationsQuery,
   type FailedNotificationsQuery,
   type IdParam,
   type ListUsersQuery,
+  type RejectInput,
   type StatsQuery,
 } from './admin.schemas.ts';
 import { AdminService } from './admin.service.ts';
@@ -103,16 +111,21 @@ export class AdminController {
   @Post('consultant-applications/:id/reject')
   @HttpCode(204)
   @RequirePermission('consultant_application:review')
-  @ApiOperation({ summary: 'Reject an application' })
+  @ApiOperation({
+    summary: 'Reject an application',
+    description: 'The applicant sees the reason.',
+  })
   @ApiIdParam()
+  @ApiZodBody(rejectSchema, { reason: 'Please tell us more about your experience.' })
   @ApiNoContentResponse({ description: 'Rejected' })
   @ApiErrors(400, 404, 409)
   async reject(
     @CurrentUser() user: AuthUser,
     @Param(new ZodValidationPipe(idParam)) { id }: IdParam,
     @RequestId() requestId: string,
+    @Body(new ZodValidationPipe(rejectSchema)) body: RejectInput,
   ): Promise<void> {
-    await this.admin.rejectApplication({ id: user.id, requestId }, id);
+    await this.admin.rejectApplication({ id: user.id, requestId }, id, body?.reason || null);
   }
 
   @Get('notifications/failed')

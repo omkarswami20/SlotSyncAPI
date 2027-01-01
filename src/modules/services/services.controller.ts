@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Patch,
+  Post,
+} from '@nestjs/common';
 import { ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.ts';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator.ts';
@@ -9,8 +19,10 @@ import { ApiErrors, ApiIdParam, ApiJson, ApiZodBody } from '../../openapi/decora
 import {
   createServiceSchema,
   serviceIdParam,
+  updateServiceSchema,
   type CreateServiceInput,
   type ServiceIdParam,
+  type UpdateServiceInput,
 } from './services.schemas.ts';
 import { ServicesService } from './services.service.ts';
 
@@ -57,6 +69,25 @@ export class ServicesController {
     @Body(new ZodValidationPipe(createServiceSchema)) input: CreateServiceInput,
   ) {
     return { service: await this.services.create(user.id, input) };
+  }
+
+  @Patch(':id')
+  @RequirePermission('service:manage')
+  @ApiOperation({
+    summary: 'Edit a service (consultant)',
+    description:
+      'Send the fields to change. Sessions that are already booked keep their length and fee, and show the new name. Somebody who books with the old fee on their screen gets `409 PRICE_CHANGED`.',
+  })
+  @ApiIdParam()
+  @ApiZodBody(updateServiceSchema, { name: 'Career strategy call', priceInr: 1500 })
+  @ApiJson(200, 'ServiceEnvelope', 'Changed')
+  @ApiErrors(400, 404)
+  async update(
+    @CurrentUser() user: AuthUser,
+    @Param(new ZodValidationPipe(serviceIdParam)) { id }: ServiceIdParam,
+    @Body(new ZodValidationPipe(updateServiceSchema)) input: UpdateServiceInput,
+  ) {
+    return { service: await this.services.update(user.id, id, input) };
   }
 
   @Delete(':id')

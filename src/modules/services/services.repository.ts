@@ -71,6 +71,32 @@ export class ServicesRepository {
     return Number(res.rows[0]?.n ?? 0);
   }
 
+  /** Changes the given fields of an active service. Null if this consultant has no such service. */
+  async update(
+    id: string,
+    consultantId: string,
+    o: {
+      name?: string | undefined;
+      durationMinutes?: number | undefined;
+      priceInr?: number | undefined;
+    },
+  ): Promise<Offering | null> {
+    const res = await this.db.execute({
+      sql: `UPDATE services SET name = COALESCE(?, name),
+                                duration_minutes = COALESCE(?, duration_minutes),
+                                price_paise = COALESCE(?, price_paise)
+            WHERE id = ? AND consultant_id = ? AND active = 1 RETURNING *`,
+      args: [
+        o.name ?? null,
+        o.durationMinutes ?? null,
+        o.priceInr === undefined ? null : o.priceInr * 100,
+        id,
+        consultantId,
+      ],
+    });
+    return res.rows[0] ? toOffering(res.rows[0]) : null;
+  }
+
   async deactivate(id: string, consultantId: string): Promise<boolean> {
     const res = await this.db.execute({
       sql: 'UPDATE services SET active = 0 WHERE id = ? AND consultant_id = ? AND active = 1',

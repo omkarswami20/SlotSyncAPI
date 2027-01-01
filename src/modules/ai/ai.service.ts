@@ -17,6 +17,11 @@ export class AiService {
     @Inject(CLOCK) private readonly now: Clock,
   ) {}
 
+  /** Whether the server has an AI provider. Says nothing about its health. */
+  get available(): boolean {
+    return this.llm.available;
+  }
+
   async parseBookingRequest(user: AuthUser, input: ParseRequestInput) {
     const options = (await this.services.catalog())
       .filter((c) => c.id !== user.id)

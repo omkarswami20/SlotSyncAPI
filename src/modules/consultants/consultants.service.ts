@@ -44,9 +44,9 @@ export class ConsultantsService {
     this.events.publish({ name: 'account', userIds: [application.userId] });
   }
 
-  async reject(reviewer: Actor, id: string): Promise<void> {
+  async reject(reviewer: Actor, id: string, reason: string | null): Promise<void> {
     const application = await this.requireApplication(id);
-    if (!(await this.applications.reject(id, application.userId, reviewer))) {
+    if (!(await this.applications.reject(id, application.userId, reviewer, reason))) {
       throw conflict('ALREADY_REVIEWED', 'This application was already reviewed.');
     }
     this.events.publish({ name: 'account', userIds: [application.userId] });

@@ -67,6 +67,7 @@ describe('API documentation', () => {
         'GET /services/catalog',
         'GET /services/mine',
         'POST /services',
+        'PATCH /services/{id}',
         'DELETE /services/{id}',
         'GET /availability/mine',
         'PUT /availability/mine',
@@ -95,6 +96,7 @@ describe('API documentation', () => {
         'GET /waitlist',
         'POST /waitlist',
         'DELETE /waitlist/{id}',
+        'GET /ai/status',
         'POST /ai/parse-booking-request',
       ].sort(),
     );

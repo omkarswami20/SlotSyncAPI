@@ -57,8 +57,8 @@ export class AdminService {
     return this.consultants.approve(actor, applicationId);
   }
 
-  rejectApplication(actor: Actor, applicationId: string): Promise<void> {
-    return this.consultants.reject(actor, applicationId);
+  rejectApplication(actor: Actor, applicationId: string, reason: string | null): Promise<void> {
+    return this.consultants.reject(actor, applicationId, reason);
   }
 
   listFailedNotifications(query: FailedNotificationsQuery, requestId: string) {

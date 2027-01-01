@@ -15,9 +15,11 @@ export interface Application {
   status: ApplicationStatus;
   createdAt: number;
   reviewedAt: number | null;
+  rejectionReason: string | null;
 }
 
 const SELECT = `SELECT a.id, a.user_id, a.headline, a.bio, a.status, a.created_at, a.reviewed_at,
+                       a.rejection_reason,
                        u.full_name, u.email
                 FROM consultant_applications a JOIN users u ON u.id = a.user_id`;
 
@@ -32,6 +34,7 @@ function toApplication(r: Record<string, unknown>): Application {
     status: String(r.status) as ApplicationStatus,
     createdAt: Number(r.created_at),
     reviewedAt: r.reviewed_at == null ? null : Number(r.reviewed_at),
+    rejectionReason: r.rejection_reason == null ? null : String(r.rejection_reason),
   };
 }
 
@@ -96,13 +99,18 @@ export class ConsultantsRepository {
   }
 
   /** True if a pending application was rejected. */
-  async reject(id: string, userId: string, reviewer: Actor): Promise<boolean> {
+  async reject(
+    id: string,
+    userId: string,
+    reviewer: Actor,
+    reason: string | null,
+  ): Promise<boolean> {
     return withTransaction(this.db, async (tx) => {
       const res = await tx.execute({
         sql: `UPDATE consultant_applications
-                SET status = 'rejected', reviewed_by = ?, reviewed_at = ?
+                SET status = 'rejected', reviewed_by = ?, reviewed_at = ?, rejection_reason = ?
                 WHERE id = ? AND status = 'pending'`,
-        args: [reviewer.id, Date.now(), id],
+        args: [reviewer.id, Date.now(), reason, id],
       });
       if (res.rowsAffected === 0) return false;
       await this.audit.record(tx, reviewer, {

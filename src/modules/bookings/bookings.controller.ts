@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Res } from '@nestjs/common';
-import { ApiHeader, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.ts';
 import { IdempotencyKey } from '../../common/decorators/idempotency-key.decorator.ts';
@@ -61,7 +61,7 @@ export class BookingsController {
   @Get('platform-earnings')
   @RequirePermission('earnings:read')
   @ApiOperation({ summary: 'Platform commission over confirmed bookings (admin)' })
-  @ApiOkResponse({ description: 'bookings, grossInr, commissionInr' })
+  @ApiJson(200, 'PlatformEarnings', 'Of all bookings that were not cancelled')
   platformEarnings() {
     return this.bookings.platformEarnings();
   }

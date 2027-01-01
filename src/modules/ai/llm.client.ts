@@ -14,6 +14,10 @@ export class LlmClient {
     @Inject(LOGGER) private readonly logger: Logger,
   ) {}
 
+  get available(): boolean {
+    return Boolean(this.env.LLM_API_KEY && this.env.LLM_MODEL);
+  }
+
   /** The reply is untrusted: the caller must validate it. */
   async completeJson(system: string, user: string): Promise<unknown> {
     const { LLM_API_KEY, LLM_BASE_URL, LLM_MODEL } = this.env;

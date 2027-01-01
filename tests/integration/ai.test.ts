@@ -88,6 +88,7 @@ describe('AI booking search', () => {
       .send({ text: 'anything at all', timeZone: 'UTC' })
       .expect(503);
     expect(res.body.error.code).toBe('AI_NOT_CONFIGURED');
+    expect((await agent.get('/api/v1/ai/status').expect(200)).body).toEqual({ available: false });
     await plain.cleanup();
   });
 });
