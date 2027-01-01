@@ -17,6 +17,7 @@ export class AuthRepository {
     email: string;
     passwordHash: string;
     fullName: string;
+    timezone: string | null;
     role: Role;
     /** When given, the first session is created in the same atomic batch. */
     session?: { hash: string; expiresAt: number };
@@ -27,9 +28,9 @@ export class AuthRepository {
     await this.db.batch(
       [
         {
-          sql: `INSERT INTO users (id, email, password_hash, full_name, status, created_at)
-                  VALUES (?, ?, ?, ?, 'active', ?)`,
-          args: [input.id, input.email, input.passwordHash, input.fullName, now],
+          sql: `INSERT INTO users (id, email, password_hash, full_name, timezone, status, created_at)
+                  VALUES (?, ?, ?, ?, ?, 'active', ?)`,
+          args: [input.id, input.email, input.passwordHash, input.fullName, input.timezone, now],
         },
         {
           sql: 'INSERT INTO user_roles (user_id, role) VALUES (?, ?)',
@@ -74,7 +75,7 @@ export class AuthRepository {
   /** One query: the session, its user and the user's roles. */
   async findSession(hash: string): Promise<SessionRecord | null> {
     const res = await this.db.execute({
-      sql: `SELECT s.expires_at, u.id, u.email, u.full_name, u.status,
+      sql: `SELECT s.expires_at, u.id, u.email, u.full_name, u.status, u.timezone,
                      COALESCE((SELECT group_concat(role) FROM user_roles WHERE user_id = u.id), '') AS roles
               FROM sessions s JOIN users u ON u.id = s.user_id
               WHERE s.id_hash = ?`,
@@ -89,6 +90,7 @@ export class AuthRepository {
         email: String(row.email),
         fullName: String(row.full_name),
         status: row.status === 'suspended' ? 'suspended' : 'active',
+        timezone: row.timezone == null ? null : String(row.timezone),
         roles: String(row.roles)
           .split(',')
           .filter((r): r is Role => (ROLES as readonly string[]).includes(r)),

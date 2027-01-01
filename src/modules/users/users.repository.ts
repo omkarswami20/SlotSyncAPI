@@ -7,7 +7,14 @@ interface UserRow {
   email: string;
   full_name: string;
   status: 'active' | 'suspended';
+  timezone: string | null;
   password_hash: string;
+}
+
+/** Only what should change. */
+export interface ProfileChange {
+  fullName?: string | undefined;
+  timezone?: string | undefined;
 }
 
 const isRole = (value: string): value is Role => (ROLES as readonly string[]).includes(value);
@@ -21,7 +28,8 @@ async function loadRoles(db: Db, userId: string): Promise<Role[]> {
 }
 
 function toUser(row: UserRow, roles: Role[]): AuthUser {
-  return { id: row.id, email: row.email, fullName: row.full_name, status: row.status, roles };
+  const { id, email, status, timezone } = row;
+  return { id, email, fullName: row.full_name, status, timezone, roles };
 }
 
 const asRow = (r: Record<string, unknown>): UserRow => ({
@@ -29,6 +37,7 @@ const asRow = (r: Record<string, unknown>): UserRow => ({
   email: String(r.email),
   full_name: String(r.full_name),
   status: r.status === 'suspended' ? 'suspended' : 'active',
+  timezone: r.timezone == null ? null : String(r.timezone),
   password_hash: String(r.password_hash),
 });
 
@@ -38,7 +47,7 @@ export class UsersRepository {
 
   private async findOne(where: 'email' | 'id', value: string) {
     const res = await this.db.execute({
-      sql: `SELECT id, email, full_name, status, password_hash FROM users WHERE ${where} = ?`,
+      sql: `SELECT id, email, full_name, status, timezone, password_hash FROM users WHERE ${where} = ?`,
       args: [value],
     });
     const row = res.rows[0];
@@ -60,7 +69,7 @@ export class UsersRepository {
       (await this.db.execute('SELECT COUNT(*) AS n FROM users')).rows[0]?.n ?? 0,
     );
     const res = await this.db.execute({
-      sql: `SELECT u.id, u.email, u.full_name, u.status, u.password_hash,
+      sql: `SELECT u.id, u.email, u.full_name, u.status, u.timezone, u.password_hash,
                      COALESCE(group_concat(r.role), '') AS roles
               FROM users u LEFT JOIN user_roles r ON r.user_id = u.id
               GROUP BY u.id ORDER BY u.created_at DESC LIMIT ? OFFSET ?`,
@@ -84,10 +93,11 @@ export class UsersRepository {
     });
   }
 
-  async updateName(id: string, fullName: string): Promise<void> {
+  async updateProfile(id: string, { fullName, timezone }: ProfileChange): Promise<void> {
     await this.db.execute({
-      sql: 'UPDATE users SET full_name = ? WHERE id = ?',
-      args: [fullName, id],
+      sql: `UPDATE users SET full_name = COALESCE(?, full_name), timezone = COALESCE(?, timezone)
+            WHERE id = ?`,
+      args: [fullName ?? null, timezone ?? null, id],
     });
   }
 

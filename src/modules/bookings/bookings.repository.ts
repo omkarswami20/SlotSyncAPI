@@ -23,6 +23,9 @@ export interface Booking {
   agenda: string | null;
   /** Where the session happens, set by the consultant. */
   meetingLink: string | null;
+  /** The zones in which the two people read times, if known. */
+  consultantTimezone: string | null;
+  customerTimezone: string | null;
   /** How often anything in the calendar file changed. */
   calendarSequence: number;
   review: { rating: number; comment: string | null; createdAt: number } | null;
@@ -32,12 +35,16 @@ const SELECT = `SELECT b.id, b.consultant_id, b.customer_id, b.service_id, b.sta
                        b.status, b.cancelled_at, b.cancelled_by, b.cancel_reason, b.price_paise, b.commission_paise,
                        b.calendar_sequence, b.agenda, b.meeting_link,
                        co.full_name AS consultant_name, cu.full_name AS customer_name,
+                       COALESCE(cop.timezone, co.timezone) AS consultant_timezone,
+                       COALESCE(cu.timezone, cup.timezone) AS customer_timezone,
                        s.name AS service_name, s.duration_minutes,
                        r.rating, r.comment, r.created_at AS reviewed_at
                 FROM bookings b
                 JOIN users co ON co.id = b.consultant_id
                 JOIN users cu ON cu.id = b.customer_id
                 JOIN services s ON s.id = b.service_id
+                LEFT JOIN consultant_profiles cop ON cop.user_id = b.consultant_id
+                LEFT JOIN consultant_profiles cup ON cup.user_id = b.customer_id
                 LEFT JOIN reviews r ON r.booking_id = b.id`;
 
 const cancelledBy = (r: Record<string, unknown>): Booking['cancelledBy'] => {
@@ -63,6 +70,8 @@ const toBooking = (r: Record<string, unknown>): Booking => ({
   cancelReason: r.cancel_reason == null ? null : String(r.cancel_reason),
   pricePaise: Number(r.price_paise),
   commissionPaise: Number(r.commission_paise),
+  consultantTimezone: r.consultant_timezone == null ? null : String(r.consultant_timezone),
+  customerTimezone: r.customer_timezone == null ? null : String(r.customer_timezone),
   calendarSequence: Number(r.calendar_sequence),
   agenda: r.agenda == null ? null : String(r.agenda),
   meetingLink: r.meeting_link == null ? null : String(r.meeting_link),

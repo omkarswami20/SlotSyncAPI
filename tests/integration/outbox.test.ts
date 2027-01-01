@@ -30,9 +30,15 @@ afterAll(async () => {
 });
 
 let people = 0;
-async function booked({ customerEmail = `guest-${++people}@example.com` } = {}) {
+async function booked({
+  customerEmail = `guest-${++people}@example.com`,
+  customerZone,
+}: { customerEmail?: string; customerZone?: string } = {}) {
   const consultant = await openConsultant(ctx, `host-${++people}@example.com`, 'Asia/Kolkata');
   const { agent: customer, user } = await signedUpAgent(ctx, customerEmail);
+  if (customerZone) {
+    await customer.patch('/api/v1/auth/me').send({ timezone: customerZone }).expect(200);
+  }
   const times = await freeSlots(customer, consultant);
   const res = await book(customer, consultant, times[0]!).expect(201);
   return {
@@ -71,14 +77,14 @@ describe('messages about a booking', () => {
       true,
     );
 
-    // 09:00 in Kolkata, for the customer as well, with the zone written out.
+    // 09:00 in Kolkata. The customer has not told their own zone yet, so they get the same one.
     const mine = await inbox(customer);
     expect(mine).toMatchObject({ page: 1, limit: 20, total: 1, unread: 1 });
     expect(mine.notifications[0].message).toMatch(
-      /^Your session "Career call" with Test User is booked for .+ at 9:00 am \(Asia\/Kolkata time\)\.$/,
+      /^Your session "Career call" with Test User is booked for .+ at 9:00 am \(Asia\/Kolkata time\)\. The meeting link appears on My bookings when Test User adds it\.$/,
     );
     expect(Object.keys(mine.notifications[0]).sort()).toEqual(
-      ['bookingId', 'createdAt', 'id', 'message', 'readAt', 'title', 'type'].sort(),
+      ['bookingId', 'createdAt', 'id', 'message', 'readAt', 'title', 'type', 'waitlistId'].sort(),
     );
     expect(mine.notifications[0].bookingId).toBe(id);
   });
@@ -88,7 +94,10 @@ describe('messages about a booking', () => {
     await customer.post(`/api/v1/bookings/${id}/cancel`).expect(200);
     await settled(ctx.db, id);
     expect(about(id).filter((n) => n.status === 'scheduled')).toHaveLength(0);
-    expect((await inbox(consultant.agent)).notifications[0].title).toBe('Booking cancelled');
+    const [told] = (await inbox(consultant.agent)).notifications;
+    expect(told.title).toBe('Booking cancelled');
+    expect(told.message).toMatch(/^Test User cancelled your session "Career call" on /);
+    expect((await inbox(customer)).notifications[0].message).toMatch(/^You cancelled your session/);
     expect((await inbox(customer)).unread).toBe(2);
   });
 
@@ -108,6 +117,37 @@ describe('messages about a booking', () => {
     expect((await inbox(customer)).notifications[0].message).toMatch(
       /was moved from .+ 9:00 am .+ to .+ 10:00 am/,
     );
+  });
+
+  it('tells each person the time in their own zone', async () => {
+    const { consultant, customer, times, id } = await booked({ customerZone: 'America/New_York' });
+    await reschedule(customer, id, times[1]!).expect(200);
+    await settled(ctx.db, id);
+    const texts = (userRef: string) =>
+      about(id)
+        .filter((n) => n.userRef === userRef)
+        .map((n) => n.message);
+    const forConsultant = texts(consultant.id);
+    const forCustomer = about(id)
+      .map((n) => n.message)
+      .filter((m) => !forConsultant.includes(m));
+    expect(forConsultant).toHaveLength(4);
+    expect(forCustomer).toHaveLength(4);
+    expect(forConsultant.every((m) => m.includes('(Asia/Kolkata time)'))).toBe(true);
+    expect(forCustomer.every((m) => m.includes('(America/New_York time)'))).toBe(true);
+    expect(forCustomer.join()).not.toMatch(/Kolkata/);
+
+    const { body } = await customer.get('/api/v1/bookings').expect(200);
+    expect(body.bookings[0]).toMatchObject({
+      consultantTimezone: 'Asia/Kolkata',
+      customerTimezone: 'America/New_York',
+    });
+  });
+
+  it('never greet, because the mail already does', () => {
+    const texts = service.notifications.map((n) => n.message);
+    expect(texts.length).toBeGreaterThan(0);
+    expect(texts.filter((t) => /^(hi|hello|dear|hey)\b/i.test(t))).toEqual([]);
   });
 
   it('plans no reminder when the session starts within the hour', async () => {
@@ -132,7 +172,13 @@ describe('messages about a booking', () => {
     ]);
     const told = about(id).filter((n) => n.type === 'booking.cancelled');
     expect(told.map((n) => n.userRef).sort()).toEqual([consultant.id, customerId].sort());
-    expect((await inbox(customer)).notifications[0].message).toMatch(/no longer available/);
+    expect((await inbox(customer)).notifications[0].message).toMatch(
+      /was cancelled by SlotSync\. This consultant is no longer available/,
+    );
+    // The suspended person gets a text of their own.
+    expect(told.find((n) => n.userRef === consultant.id)!.message).toMatch(
+      /was cancelled because your SlotSync account was suspended\.$/,
+    );
   });
 
   it('saves no message when the change is refused', async () => {

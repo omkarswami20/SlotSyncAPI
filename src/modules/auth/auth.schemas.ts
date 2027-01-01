@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { timeZone } from '../../common/schemas.ts';
 import { applicationSchema } from '../consultants/consultants.schemas.ts';
 
 const email = z.string().trim().toLowerCase().email('Enter a valid email address.').max(254);
@@ -18,6 +19,7 @@ export const registerSchema = z.object({
   fullName,
   email,
   password,
+  timezone: timeZone.optional().describe('For the times in messages to this person'),
 });
 
 export const registerConsultantSchema = registerSchema.extend(applicationSchema.shape);
@@ -32,9 +34,10 @@ export const changePasswordSchema = z.object({
   newPassword: password,
 });
 
-export const updateProfileSchema = z.object({
-  fullName,
-});
+export const updateProfileSchema = z
+  .object({ fullName, timezone: timeZone })
+  .partial()
+  .refine((change) => Object.keys(change).length > 0, 'Nothing to change.');
 
 export type RegisterInput = z.output<typeof registerSchema>;
 export type RegisterConsultantInput = z.output<typeof registerConsultantSchema>;

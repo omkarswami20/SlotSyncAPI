@@ -73,6 +73,7 @@ export const schemas = {
       email: { type: 'string', format: 'email' },
       fullName: { type: 'string' },
       status: { type: 'string', enum: ['active', 'suspended'] },
+      timezone: { type: 'string', nullable: true, example: 'Asia/Kolkata' },
       roles: { type: 'array', items: ref('Role') },
     },
   },
@@ -350,6 +351,8 @@ export const schemas = {
       },
       startAt: { type: 'string', format: 'date-time' },
       endAt: { type: 'string', format: 'date-time' },
+      consultantTimezone: { type: 'string', nullable: true, example: 'Asia/Kolkata' },
+      customerTimezone: { type: 'string', nullable: true, example: 'America/New_York' },
       status: { type: 'string', enum: ['confirmed', 'cancelled'] },
       cancelledAt: { type: 'string', format: 'date-time', nullable: true },
       cancelledBy: {

@@ -146,6 +146,47 @@ describe('suspending a consultant', () => {
   });
 });
 
+describe('suspending a customer', () => {
+  it('cancels the sessions they booked and tells the consultant why', async () => {
+    const c = await openConsultant('kept@example.com');
+    const { agent: customer, user } = await signedUpAgent(ctx, 'leaves@example.com');
+    const { agent: other } = await signedUpAgent(ctx, 'remains@example.com');
+    const [first, second] = await slots(customer, c);
+    await book(customer, c, first!).expect(201);
+    await book(other, c, second!).expect(201);
+
+    const { agent: admin } = await loggedInAdmin(ctx, 'customer-suspender@example.com');
+    await admin.post(`/api/v1/admin/users/${user.id}/suspend`).expect(204);
+
+    const { bookings } = (await c.agent.get('/api/v1/bookings').expect(200)).body;
+    expect(bookings).toMatchObject([
+      {
+        status: 'cancelled',
+        cancelledBy: 'platform',
+        cancelReason: 'This customer is no longer on SlotSync.',
+      },
+      { status: 'confirmed' },
+    ]);
+    expect(await slots(other, c)).toContain(first); // free again
+  });
+
+  it('refuses a booking that arrives a moment later in the database too', async () => {
+    const c = await openConsultant('late-host@example.com');
+    const { user } = await signedUpAgent(ctx, 'too-late@example.com');
+    await ctx.db.execute({
+      sql: "UPDATE users SET status = 'suspended' WHERE id = ?",
+      args: [user.id],
+    });
+    await expect(
+      ctx.db.execute({
+        sql: `INSERT INTO bookings (id, consultant_id, customer_id, service_id, start_at, end_at, status, created_at)
+              VALUES ('late-customer', ?, ?, ?, 1000, 2000, 'confirmed', 0)`,
+        args: [c.id, user.id, c.serviceId],
+      }),
+    ).rejects.toThrow(/CUSTOMER_INACTIVE/);
+  });
+});
+
 describe('booking limit', () => {
   it('opens the calendar for 90 days', async () => {
     const c = await openConsultant('limit@example.com');

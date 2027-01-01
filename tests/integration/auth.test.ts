@@ -135,6 +135,33 @@ describe('login / me / logout', () => {
   });
 });
 
+describe('my time zone', () => {
+  it('is taken at sign-up or later, apart from the name', async () => {
+    const early = await request(ctx.app)
+      .post('/api/v1/auth/register')
+      .send({
+        fullName: 'Early Bird',
+        email: 'zone-early@example.com',
+        password: 'Passw0rd!long',
+        timezone: 'America/New_York',
+      })
+      .expect(201);
+    expect(early.body.user.timezone).toBe('America/New_York');
+
+    const { agent, user } = await signedUpAgent(ctx, 'zone-late@example.com');
+    expect(user).toMatchObject({ timezone: null });
+    const url = '/api/v1/auth/me';
+    await agent.patch(url).send({ timezone: 'Asia/Kolkata' }).expect(200);
+    await agent.patch(url).send({ fullName: 'Renamed Person' }).expect(200);
+    expect((await agent.get(url)).body.user).toMatchObject({
+      fullName: 'Renamed Person',
+      timezone: 'Asia/Kolkata',
+    });
+    await agent.patch(url).send({}).expect(400);
+    await agent.patch(url).send({ timezone: 'Mars/Olympus' }).expect(400);
+  });
+});
+
 describe('a page that still shows somebody else', () => {
   it('is refused, and nothing changes', async () => {
     const { user: first } = await signedUpAgent(ctx, 'shown@example.com');

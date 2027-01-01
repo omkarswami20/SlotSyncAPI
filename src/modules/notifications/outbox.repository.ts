@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { DB, type Db } from '../../db/client.ts';
 import type { Tx } from '../../db/transaction.ts';
-import type { BookingDetails, OutboxMessage } from './booking-messages.ts';
+import type { BookingDetails, OutboxMessage, Person } from './booking-messages.ts';
 
 export interface OutboxRow extends OutboxMessage {
   seq: number;
@@ -16,11 +16,24 @@ const toRow = (r: Record<string, unknown>): OutboxRow => ({
   seq: Number(r.seq),
   bookingId: String(r.booking_id),
   kind: r.kind === 'send' ? 'send' : 'cancel_reminders',
-  payload: JSON.parse(String(r.payload)) as Record<string, unknown>,
+  payload: JSON.parse(String(r.payload)) as OutboxMessage['payload'],
   idempotencyKey: String(r.idempotency_key),
   correlationId: String(r.correlation_id),
   attempts: Number(r.attempts),
   expiresAt: r.expires_at == null ? null : Number(r.expires_at),
+});
+
+type Side = 'customer' | 'consultant';
+
+const personColumns = (side: Side, table: string) =>
+  ['id', 'full_name', 'email', 'status'].map((c) => `${table}.${c} AS ${side}_${c}`).join(', ');
+
+const toPerson = (r: Record<string, unknown>, side: Side): Person => ({
+  id: String(r[`${side}_id`]),
+  name: String(r[`${side}_full_name`]),
+  email: String(r[`${side}_email`]),
+  timezone: String(r[`${side}_timezone`]),
+  suspended: r[`${side}_status`] === 'suspended',
 });
 
 @Injectable()
@@ -30,34 +43,26 @@ export class OutboxRepository {
   /** Reads inside the transaction, so the messages describe the booking as it was just saved. */
   async loadBookings(tx: Tx, ids: string[]): Promise<BookingDetails[]> {
     const res = await tx.execute({
-      sql: `SELECT b.id, b.start_at, b.cancel_reason, s.name AS service_name,
-                   COALESCE(p.timezone, 'UTC') AS timezone,
-                   cu.id AS customer_id, cu.full_name AS customer_name, cu.email AS customer_email,
-                   co.id AS consultant_id, co.full_name AS consultant_name,
-                   co.email AS consultant_email
+      sql: `SELECT b.id, b.start_at, b.cancelled_by, b.cancel_reason, s.name AS service_name,
+                   ${personColumns('customer', 'cu')}, ${personColumns('consultant', 'co')},
+                   COALESCE(cu.timezone, cup.timezone, cop.timezone, 'UTC') AS customer_timezone,
+                   COALESCE(cop.timezone, co.timezone, 'UTC') AS consultant_timezone
             FROM bookings b
             JOIN services s ON s.id = b.service_id
             JOIN users cu ON cu.id = b.customer_id
             JOIN users co ON co.id = b.consultant_id
-            LEFT JOIN consultant_profiles p ON p.user_id = b.consultant_id
+            LEFT JOIN consultant_profiles cup ON cup.user_id = b.customer_id
+            LEFT JOIN consultant_profiles cop ON cop.user_id = b.consultant_id
             WHERE b.id IN (${ids.map(() => '?').join(', ')})`,
       args: ids,
     });
     return res.rows.map((r) => ({
       id: String(r.id),
-      customer: {
-        id: String(r.customer_id),
-        name: String(r.customer_name),
-        email: String(r.customer_email),
-      },
-      consultant: {
-        id: String(r.consultant_id),
-        name: String(r.consultant_name),
-        email: String(r.consultant_email),
-      },
+      customer: toPerson(r, 'customer'),
+      consultant: toPerson(r, 'consultant'),
       serviceName: String(r.service_name),
       startAt: Number(r.start_at),
-      timezone: String(r.timezone),
+      cancelledBy: r.cancelled_by == null ? null : String(r.cancelled_by),
       cancelReason: r.cancel_reason == null ? null : String(r.cancel_reason),
     }));
   }

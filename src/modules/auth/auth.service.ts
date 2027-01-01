@@ -7,7 +7,12 @@ import { ENV, type Env } from '../../config/env.ts';
 import type { ApplicationInput } from '../consultants/consultants.schemas.ts';
 import { UsersService } from '../users/users.service.ts';
 import { AuthRepository } from './auth.repository.ts';
-import type { LoginInput, RegisterConsultantInput, RegisterInput } from './auth.schemas.ts';
+import type {
+  LoginInput,
+  RegisterConsultantInput,
+  RegisterInput,
+  UpdateProfileInput,
+} from './auth.schemas.ts';
 import { sessionTtlMs } from './session-cookie.ts';
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -68,8 +73,8 @@ export class AuthService {
     return { user: session.user, hash };
   }
 
-  updateProfile(userId: string, fullName: string): Promise<void> {
-    return this.users.updateName(userId, fullName);
+  updateProfile(userId: string, change: UpdateProfileInput): Promise<void> {
+    return this.users.updateProfile(userId, change);
   }
 
   async changePassword(
@@ -97,7 +102,7 @@ export class AuthService {
   }
 
   private async createAccount(
-    { fullName, email, password }: RegisterInput,
+    { fullName, email, password, timezone }: RegisterInput,
     application?: ApplicationInput,
   ): Promise<NewSession> {
     if (await this.users.findByEmail(email)) {
@@ -114,6 +119,7 @@ export class AuthService {
         email,
         passwordHash,
         fullName,
+        timezone: timezone ?? null,
         role: application ? 'applicant' : 'customer',
         session: { hash, expiresAt },
         ...(application ? { application: { id: randomUUID(), ...application } } : {}),

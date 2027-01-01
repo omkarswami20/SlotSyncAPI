@@ -125,16 +125,16 @@ export class AuthController {
 
   @Patch('me')
   @RequirePermission('me:update')
-  @ApiOperation({ summary: 'Update my profile' })
-  @ApiZodBody(updateProfileSchema, { fullName: 'Asha R. Rao' })
+  @ApiOperation({ summary: 'Change my name, my time zone, or both' })
+  @ApiZodBody(updateProfileSchema, { fullName: 'Asha R. Rao', timezone: 'Asia/Kolkata' })
   @ApiJson(200, 'UserEnvelope', 'Updated user')
   @ApiErrors(400)
   async updateMe(
     @CurrentUser() user: AuthUser,
-    @Body(new ZodValidationPipe(updateProfileSchema)) { fullName }: UpdateProfileInput,
+    @Body(new ZodValidationPipe(updateProfileSchema)) change: UpdateProfileInput,
   ) {
-    await this.auth.updateProfile(user.id, fullName);
-    return { user: { ...user, fullName } };
+    await this.auth.updateProfile(user.id, change);
+    return { user: { ...user, ...change } };
   }
 
   @Post('change-password')

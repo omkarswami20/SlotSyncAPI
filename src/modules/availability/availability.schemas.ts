@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isValidTimeZone } from '../../common/time.ts';
+import { timeZone } from '../../common/schemas.ts';
 
 /** "HH:MM" (24:00 allowed as an end time) -> minutes after midnight. */
 export function parseClock(value: string): number | null {
@@ -19,7 +19,7 @@ export const clockTime = z
 
 export const scheduleSchema = z
   .object({
-    timezone: z.string().refine(isValidTimeZone, 'Unknown IANA time zone, e.g. Asia/Kolkata'),
+    timezone: timeZone,
     rules: z
       .array(
         z.object({

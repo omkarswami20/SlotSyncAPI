@@ -6,5 +6,7 @@ export interface AuthUser {
   email: string;
   fullName: string;
   status: 'active' | 'suspended';
+  /** IANA name. Null until the person, or their browser, has told it. */
+  timezone: string | null;
   roles: Role[];
 }

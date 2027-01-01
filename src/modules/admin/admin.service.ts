@@ -7,7 +7,11 @@ import { UsersService } from '../users/users.service.ts';
 import { AdminRepository } from './admin.repository.ts';
 import type { ApplicationsQuery, FailedNotificationsQuery, StatsQuery } from './admin.schemas.ts';
 
-const SUSPENDED_REASON = 'This consultant is no longer available on SlotSync.';
+/** What the other person of a cancelled booking reads, by the side of the suspended one. */
+const SUSPENDED_REASONS = {
+  consultant: 'This consultant is no longer available on SlotSync.',
+  customer: 'This customer is no longer on SlotSync.',
+};
 
 @Injectable()
 export class AdminService {
@@ -23,7 +27,7 @@ export class AdminService {
     return this.users.listPage(page, limit);
   }
 
-  /** Blocks the account, signs it out and cancels the sessions it was going to give. */
+  /** Blocks the account, signs it out and cancels its future sessions, given and booked. */
   async suspend(actor: Actor, targetId: string): Promise<void> {
     if (actor.id === targetId) {
       throw conflict('CANNOT_SUSPEND_SELF', 'You cannot suspend your own account.');
@@ -33,7 +37,7 @@ export class AdminService {
     if (target.user.roles.includes('admin') && (await this.users.countActiveAdmins()) <= 1) {
       throw conflict('LAST_ADMIN', 'You cannot suspend the last active admin.');
     }
-    await this.admin.suspend(targetId, actor, SUSPENDED_REASON);
+    await this.admin.suspend(targetId, actor, SUSPENDED_REASONS);
   }
 
   async unsuspend(actor: Actor, targetId: string): Promise<void> {

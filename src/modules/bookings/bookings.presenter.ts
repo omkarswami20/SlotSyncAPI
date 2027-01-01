@@ -17,6 +17,8 @@ export const presentBooking = (b: Booking, viewerId: string) => ({
   service: b.service,
   startAt: iso(b.startAt),
   endAt: iso(b.endAt),
+  consultantTimezone: b.consultantTimezone,
+  customerTimezone: b.customerTimezone,
   status: b.status,
   cancelledAt: b.cancelledAt === null ? null : iso(b.cancelledAt),
   cancelledBy: b.cancelledBy,

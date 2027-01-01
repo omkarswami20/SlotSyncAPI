@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { UsersRepository } from './users.repository.ts';
+import { UsersRepository, type ProfileChange } from './users.repository.ts';
 
 /** What other modules may do with users. They never touch the repository directly. */
 @Injectable()
@@ -14,8 +14,8 @@ export class UsersService {
     return this.users.findById(id);
   }
 
-  updateName(id: string, fullName: string) {
-    return this.users.updateName(id, fullName);
+  updateProfile(id: string, change: ProfileChange) {
+    return this.users.updateProfile(id, change);
   }
 
   updatePasswordHash(id: string, hash: string) {

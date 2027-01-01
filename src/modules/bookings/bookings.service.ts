@@ -57,6 +57,9 @@ function toBookingError(err: unknown, customerBusyMessage: string): unknown {
   if (/CUSTOMER_BUSY/.test(message)) return conflict('CUSTOMER_BUSY', customerBusyMessage);
   if (/SLOT_TAKEN/.test(message)) return slotTaken();
   if (/CONSULTANT_INACTIVE/.test(message)) return notFound('Service not found.');
+  if (/CUSTOMER_INACTIVE/.test(message)) {
+    return new AppError('ACCOUNT_SUSPENDED', 'This account is suspended.');
+  }
   return err;
 }
 

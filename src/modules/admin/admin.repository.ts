@@ -13,11 +13,15 @@ export class AdminRepository {
   ) {}
 
   /**
-   * Suspends an account in one transaction: block it, end its login sessions, cancel the bookings
-   * it was going to give as a consultant, save the messages about them and note who did it. A half-done suspension
-   * would leave customers with a booking nobody will attend.
+   * Suspends an account in one transaction: block it, end its login sessions, cancel its future
+   * bookings on either side, save the messages about them and note who did it. A half-done
+   * suspension would leave somebody with a booking the other person will not attend.
    */
-  async suspend(userId: string, admin: Actor, reason: string): Promise<void> {
+  async suspend(
+    userId: string,
+    admin: Actor,
+    reasons: { consultant: string; customer: string },
+  ): Promise<void> {
     const now = Date.now();
     await this.outbox.commit(admin.requestId, async (tx) => {
       const blocked = await tx.execute({
@@ -30,10 +34,11 @@ export class AdminRepository {
       await tx.execute({ sql: 'DELETE FROM sessions WHERE user_id = ?', args: [userId] });
       const cancelled = await tx.execute({
         sql: `UPDATE bookings
-                SET status = 'cancelled', cancelled_at = ?, cancelled_by = ?, cancel_reason = ?
-                WHERE consultant_id = ? AND status = 'confirmed' AND start_at > ?
+                SET status = 'cancelled', cancelled_at = ?, cancelled_by = ?,
+                    cancel_reason = CASE consultant_id WHEN ? THEN ? ELSE ? END
+                WHERE (consultant_id = ? OR customer_id = ?) AND status = 'confirmed' AND start_at > ?
                 RETURNING id`,
-        args: [now, admin.id, reason, userId, now],
+        args: [now, admin.id, userId, reasons.consultant, reasons.customer, userId, userId, now],
       });
       return { event: 'booking.cancelled', bookingIds: cancelled.rows.map((r) => String(r.id)) };
     });
