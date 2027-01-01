@@ -15,7 +15,9 @@ import { runMigrations } from './migrate.ts';
       useFactory: async (env: Env, logger: Logger): Promise<Db> => {
         const db = createDb(env);
         const applied = await runMigrations(db);
-        if (applied.length > 0) logger.info(`Applied migrations: ${applied.join(', ')}`);
+        if (applied.length > 0) {
+          logger.info({ event: 'db.migrated' }, `Applied migrations: ${applied.join(', ')}`);
+        }
         return db;
       },
     },

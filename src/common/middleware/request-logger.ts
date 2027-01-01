@@ -20,6 +20,10 @@ export const requestLogger = (logger: Logger) =>
       ignore: (req) =>
         req.url === '/health' || /^\/docs\/.+\.(js|css|png|map)$/.test(req.url ?? ''),
     },
+    customProps: (req) => ({
+      event: 'http.request',
+      correlationId: (req as Request).requestId,
+    }),
     // One short line per request: no headers (they are noisy and can hold cookies).
     serializers: {
       req: (req) => ({

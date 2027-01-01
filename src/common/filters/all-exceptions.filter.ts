@@ -36,7 +36,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const known = toAppError(exception);
     // Our own AppErrors were logged, if needed, where they were thrown.
     if (!known || (known.status >= 500 && known !== exception)) {
-      this.logger.error({ err: exception, requestId: req.requestId }, 'Unhandled error');
+      this.logger.error(
+        { event: 'http.error', err: exception, correlationId: req.requestId },
+        'Unhandled error',
+      );
     }
     // Unexpected: tell the client nothing internal.
     return known ?? new AppError('INTERNAL_ERROR', 'Something went wrong.');

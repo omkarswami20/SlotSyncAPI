@@ -4,6 +4,8 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  // Default: pretty in development, JSON lines everywhere else.
+  LOG_FORMAT: z.enum(['pretty', 'json']).optional(),
   TURSO_DATABASE_URL: z.string().min(1).default('file:./data/local.db'),
   TURSO_AUTH_TOKEN: z.string().optional(),
   // Comma separated list of frontend origins allowed to call this API from a browser (CORS),

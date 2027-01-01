@@ -49,7 +49,7 @@ export class LlmClient {
     } catch (err) {
       // The reason only: never the key or the customer's text.
       this.logger.warn(
-        { reason: err instanceof Error ? err.message : 'unknown' },
+        { event: 'ai.failed', reason: err instanceof Error ? err.message : 'unknown' },
         'AI request failed',
       );
       throw new AppError(

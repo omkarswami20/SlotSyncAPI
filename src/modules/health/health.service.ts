@@ -15,7 +15,7 @@ export class HealthService {
       await this.db.execute('SELECT 1');
       return true;
     } catch (err) {
-      this.logger.error({ err }, 'Readiness check failed');
+      this.logger.error({ event: 'db.unreachable', err }, 'Readiness check failed');
       return false;
     }
   }

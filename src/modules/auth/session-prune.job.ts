@@ -34,9 +34,10 @@ export class SessionPruneJob implements OnApplicationBootstrap, OnModuleDestroy 
   private async run(): Promise<void> {
     try {
       const removed = await this.auth.pruneExpiredSessions();
-      if (removed > 0) this.logger.info({ removed }, 'Pruned expired sessions');
+      if (removed > 0)
+        this.logger.info({ event: 'sessions.pruned', removed }, 'Pruned expired sessions');
     } catch (err) {
-      this.logger.error({ err, job: 'auth:prune-sessions' }, 'Background job failed');
+      this.logger.error({ event: 'sessions.prune_failed', err }, 'Background job failed');
     }
   }
 }
