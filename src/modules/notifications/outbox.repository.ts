@@ -101,10 +101,11 @@ export class OutboxRepository {
   /**
    * Rows to deliver now: only the oldest pending row of each booking or waitlist entry, and only when it is due.
    * A later row waits for the one before it. Dead rows are not pending, so they block nothing.
+   * The index is named because of ORDER BY: SQLite would read the whole table, every second.
    */
   async listDue(now: number, limit: number): Promise<OutboxRow[]> {
     const res = await this.db.execute({
-      sql: `SELECT * FROM outbox o
+      sql: `SELECT * FROM outbox o INDEXED BY idx_outbox_pending
             WHERE status = 'pending' AND next_attempt_at <= ?
               AND NOT EXISTS (SELECT 1 FROM outbox earlier
                               WHERE earlier.reference_id = o.reference_id
