@@ -15,9 +15,14 @@ beforeAll(async () => {
   env = fastOutbox(await service.listen());
   ctx = await createTestContext(env, { clock: () => Date.now() + ahead });
 });
-afterEach(() => {
+afterEach(async () => {
   service.fault = () => undefined;
   ahead = 0;
+  // A message that is still waiting would take the fault that the next test plans for its own.
+  await until(async () => {
+    const res = await ctx.db.execute(`SELECT 1 FROM outbox WHERE status = 'pending' LIMIT 1`);
+    return res.rows.length === 0;
+  });
 });
 afterAll(async () => {
   await ctx.cleanup();
