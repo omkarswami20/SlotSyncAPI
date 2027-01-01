@@ -188,6 +188,18 @@ describe('when the service has trouble', () => {
     expect(about(id).filter((n) => n.status === 'scheduled')).toHaveLength(0);
   });
 
+  it.each([401, 403])(
+    'keeps messages when our key is refused (%i) until it is fixed',
+    async (status) => {
+      service.fault = () => status;
+      const { id } = await booked();
+      await until(async () => (await outboxOf(ctx.db, id))[0]!.attempts >= 2);
+      service.fault = () => undefined;
+      const rows = await settled(ctx.db, id);
+      expect(rows.every((r) => r.status === 'delivered')).toBe(true);
+    },
+  );
+
   it('gives up on a message that is refused and goes on with the next', async () => {
     let refused = false;
     service.fault = (call) => {

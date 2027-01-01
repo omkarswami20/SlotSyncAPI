@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 
 /**
  * A small stand-in for NotiFlow that keeps everything in memory and follows
- * slotsync-integration/CONTRACT.md. Emails to an address starting with "bounce" fail until an
+ * docs/architecture.md. Emails to an address starting with "bounce" fail until an
  * admin retries them.
  */
 export const FAKE_KEY = 'fake-service-key';

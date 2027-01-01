@@ -35,7 +35,7 @@ Free-tier facts change. Re-check provider pages before relying on them.
 
 ## Notifications
 - One server instance only. Two dispatchers would not create duplicates (the key is the same), but they could break the order within a booking.
-- A `dead` outbox row is visible in the log (`outbox.dead`) and in the table, not in the admin page. The admin page lists emails that NotiFlow could not deliver. A wrong service key answers `401` and marks rows dead: fix the key, then run `UPDATE outbox SET status = 'pending' WHERE status = 'dead'`.
+- A `dead` outbox row is visible in the log (`outbox.dead`) and in the table, not in the admin page. The admin page lists emails that NotiFlow could not deliver. With a wrong service key messages wait (`outbox.retry` with `401` in the log) and go out once the key is corrected.
 - Delivered rows are never deleted. They hold names, email addresses and message text.
 - Messages use the name, time zone and email from the moment of the change. A later change of the consultant's time zone does not rewrite a planned reminder.
 - Changes made while the feature is off get no messages later.

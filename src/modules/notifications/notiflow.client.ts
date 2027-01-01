@@ -38,9 +38,12 @@ export class NotiflowError extends Error {
     super(reason);
   }
 
-  /** The same request may work later. Any other 4xx will be refused again. */
+  /**
+   * The same request may work later: an outage, a rate limit, or a wrong service key that somebody
+   * will correct. Any other 4xx is about the message itself and will be refused again.
+   */
   get isTemporary(): boolean {
-    return this.status === null || this.status === 429 || this.status >= 500;
+    return this.status === null || this.status >= 500 || [401, 403, 429].includes(this.status);
   }
 }
 
