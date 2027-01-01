@@ -46,6 +46,7 @@ function buildDocument(app: NestExpressApplication): OpenAPIObject {
       },
       'cookieAuth',
     )
+    .addBearerAuth({ type: 'http', description: 'METRICS_TOKEN of the server' }, 'metricsToken')
     .build();
   const document = SwaggerModule.createDocument(app, {
     ...config,

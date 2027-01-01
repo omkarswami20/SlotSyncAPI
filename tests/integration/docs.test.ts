@@ -34,6 +34,7 @@ describe('API documentation', () => {
       [
         'GET /health',
         'GET /ready',
+        'GET /metrics',
         'POST /auth/register',
         'POST /auth/register-consultant',
         'POST /auth/login',

@@ -5,6 +5,7 @@ import { AppError } from '../../common/errors.ts';
 import { ENV, type Env } from '../../config/env.ts';
 import { AppEvents, type AppEvent } from '../../events/app-events.ts';
 import { LOGGER } from '../../logging/logger.ts';
+import { Metrics } from '../../metrics/metrics.ts';
 import { AuthService } from '../auth/auth.service.ts';
 
 /** Browsers allow about six connections to one server, so a person with many tabs needs the rest. */
@@ -35,12 +36,16 @@ export class LiveStreams implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly events: AppEvents,
     private readonly auth: AuthService,
+    private readonly metrics: Metrics,
     @Inject(ENV) private readonly env: Env,
     @Inject(LOGGER) private readonly logger: Logger,
   ) {}
 
   onModuleInit(): void {
     this.unsubscribe = this.events.subscribe((event) => this.forward(event));
+    this.metrics.addCollector(() => [
+      { name: 'slotsync_live_streams', help: 'Open live connections.', value: this.streams.size },
+    ]);
     this.heartbeat = setInterval(() => this.beat(), this.env.LIVE_HEARTBEAT_MS).unref();
   }
 

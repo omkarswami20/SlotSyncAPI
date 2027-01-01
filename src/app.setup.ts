@@ -5,9 +5,11 @@ import helmet from 'helmet';
 import { originCheck } from './common/middleware/origin-check.ts';
 import { requestId } from './common/middleware/request-id.ts';
 import { requestLogger } from './common/middleware/request-logger.ts';
+import { requestMetrics } from './common/middleware/request-metrics.ts';
 import { requireJson } from './common/middleware/require-json.ts';
 import { ENV, type Env } from './config/env.ts';
 import { LOGGER } from './logging/logger.ts';
+import { Metrics } from './metrics/metrics.ts';
 import { setupDocs } from './openapi/setup-docs.ts';
 
 export const appOptions: NestApplicationOptions = {
@@ -32,6 +34,7 @@ export function configureApp(app: NestExpressApplication): void {
 
   app.use(requestId);
   app.use(requestLogger(app.get(LOGGER)));
+  app.use(requestMetrics(app.get(Metrics)));
   // API docs come before the strict global helmet because Swagger UI needs a looser CSP.
   if (env.DOCS_ENABLED) setupDocs(app);
   app.use(

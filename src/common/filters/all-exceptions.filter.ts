@@ -8,13 +8,17 @@ import {
 import type { Request, Response } from 'express';
 import type { Logger } from 'pino';
 import { LOGGER } from '../../logging/logger.ts';
+import { Metrics } from '../../metrics/metrics.ts';
 import { AppError, notFound } from '../errors.ts';
 import { toAppError } from './to-app-error.ts';
 
 /** Turns everything that is thrown into the one error format of this API. */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
-  constructor(@Inject(LOGGER) private readonly logger: Logger) {}
+  constructor(
+    @Inject(LOGGER) private readonly logger: Logger,
+    private readonly metrics: Metrics,
+  ) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
@@ -22,6 +26,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const res = http.getResponse<Response>();
     const { status, code, message, details } = this.resolve(exception, req);
 
+    this.metrics.countError(code);
     if (code === 'SERVICE_UNAVAILABLE') res.setHeader('Retry-After', '2');
     res.status(status).json({ error: { code, message, details, requestId: req.requestId } });
   }

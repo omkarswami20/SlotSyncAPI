@@ -192,6 +192,32 @@ describe('messages about a booking', () => {
   });
 });
 
+describe('old messages', () => {
+  it('are deleted 30 days after delivery, and the ones that were given up stay', async () => {
+    const { id } = await booked();
+    await settled(ctx.db, id);
+    const day = 24 * HOUR;
+    await ctx.db.execute({
+      sql: `UPDATE outbox SET delivered_at = ?, created_at = ? WHERE reference_id = ?`,
+      args: [Date.now() - 31 * day, Date.now() - 31 * day, id],
+    });
+    const oldest = 'SELECT MIN(seq) AS seq FROM outbox WHERE reference_id = ?';
+    const { rows } = await ctx.db.execute({ sql: oldest, args: [id] });
+    await ctx.db.execute({
+      sql: "UPDATE outbox SET status = 'dead', delivered_at = NULL WHERE seq = ?",
+      args: [rows[0]!.seq!],
+    });
+    const recent = await booked();
+    await settled(ctx.db, recent.id);
+
+    await ctx.stop();
+    ctx = await createTestContext(env, { dir: ctx.dir, clock: () => Date.now() + ahead });
+    await until(async () => (await outboxOf(ctx.db, id)).length === 1);
+    expect(await outboxOf(ctx.db, id)).toMatchObject([{ status: 'dead' }]);
+    expect(await outboxOf(ctx.db, recent.id)).toHaveLength(4);
+  });
+});
+
 describe('when the service has trouble', () => {
   it('still books, and delivers once it is back', async () => {
     service.fault = () => 'cut';

@@ -124,6 +124,28 @@ export class OutboxRepository {
     });
   }
 
+  async summary(): Promise<{ waiting: number; oldestWaitingAt: number | null; dead: number }> {
+    const res = await this.db.execute(
+      `SELECT (SELECT COUNT(*) FROM outbox WHERE status = 'pending') AS waiting,
+              (SELECT MIN(created_at) FROM outbox WHERE status = 'pending') AS oldest,
+              (SELECT COUNT(*) FROM outbox WHERE status = 'dead') AS dead`,
+    );
+    const r = res.rows[0]!;
+    return {
+      waiting: Number(r.waiting),
+      oldestWaitingAt: r.oldest === null ? null : Number(r.oldest),
+      dead: Number(r.dead),
+    };
+  }
+
+  async deleteDelivered(before: number): Promise<number> {
+    const res = await this.db.execute({
+      sql: "DELETE FROM outbox WHERE status = 'delivered' AND delivered_at < ?",
+      args: [before],
+    });
+    return res.rowsAffected;
+  }
+
   async markForRetry(seq: number, nextAttemptAt: number, error: string): Promise<void> {
     await this.db.execute({
       sql: `UPDATE outbox SET attempts = attempts + 1, next_attempt_at = ?, last_error = ?

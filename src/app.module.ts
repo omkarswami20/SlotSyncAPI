@@ -9,6 +9,7 @@ import { ConfigModule } from './config/config.module.ts';
 import { DatabaseModule } from './db/database.module.ts';
 import { EventsModule } from './events/events.module.ts';
 import { LoggingModule } from './logging/logging.module.ts';
+import { MetricsModule } from './metrics/metrics.module.ts';
 import { AdminModule } from './modules/admin/admin.module.ts';
 import { AiModule } from './modules/ai/ai.module.ts';
 import { AuditModule } from './modules/audit/audit.module.ts';
@@ -52,6 +53,7 @@ const features = [
     LoggingModule,
     DatabaseModule,
     EventsModule,
+    MetricsModule,
     HealthModule,
     ...features,
     RouterModule.register([{ path: API_PREFIX, children: features }]),

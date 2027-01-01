@@ -31,5 +31,6 @@ ALTER TABLE outbox_new RENAME TO outbox;
 
 CREATE INDEX idx_outbox_pending ON outbox(reference_id, seq) WHERE status = 'pending';
 CREATE INDEX idx_outbox_delivered ON outbox(delivered_at) WHERE status = 'delivered';
+CREATE INDEX idx_outbox_dead ON outbox(created_at) WHERE status = 'dead';
 
 COMMIT;

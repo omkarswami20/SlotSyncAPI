@@ -6,6 +6,8 @@ import { NotificationsController } from './notifications.controller.ts';
 import { NotificationsService } from './notifications.service.ts';
 import { NotiflowClient } from './notiflow.client.ts';
 import { OutboxDispatcherJob } from './outbox-dispatcher.job.ts';
+import { OutboxMetrics } from './outbox-metrics.ts';
+import { OutboxPruneJob } from './outbox-prune.job.ts';
 import { OutboxRepository } from './outbox.repository.ts';
 
 /** Writing messages with a change, delivering them in the background, and reading them back. */
@@ -17,6 +19,8 @@ import { OutboxRepository } from './outbox.repository.ts';
     MessageOutbox,
     OutboxRepository,
     OutboxDispatcherJob,
+    OutboxPruneJob,
+    OutboxMetrics,
     NotiflowClient,
     clockProvider,
   ],

@@ -47,6 +47,8 @@ const schema = z.object({
   WAITLIST_POLL_MS: z.coerce.number().int().min(20).default(5000),
   // How often a quiet live connection gets a sign of life and its login session is checked.
   LIVE_HEARTBEAT_MS: z.coerce.number().int().min(20).default(20_000),
+  // GET /metrics answers only with this token. Without one the route does not exist.
+  METRICS_TOKEN: z.union([z.literal(''), z.string().min(16)]).optional(),
   // The platform's share of every booking.
   PLATFORM_COMMISSION_PERCENT: z.coerce.number().min(0).max(50).default(6),
   // Production only: how many proxies stand between the visitor and this server. Too low and all
