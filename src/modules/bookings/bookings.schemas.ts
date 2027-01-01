@@ -13,10 +13,14 @@ export const slotsQuery = z.object({
   to: localDate,
 });
 
+export const rescheduleSlotsQuery = slotsQuery.pick({ from: true, to: true });
+
 export const createBookingSchema = z.object({
   serviceId: z.uuid(),
   startAt: z.iso.datetime().describe('Slot start from the slots endpoint, ISO 8601 UTC'),
 });
+
+export const rescheduleSchema = createBookingSchema.pick({ startAt: true });
 
 export const listBookingsQuery = z.object({
   view: z
@@ -32,6 +36,8 @@ export const listBookingsQuery = z.object({
 export const bookingIdParam = z.object({ id: z.uuid() });
 
 export type SlotsQuery = z.output<typeof slotsQuery>;
+export type RescheduleSlotsQuery = z.output<typeof rescheduleSlotsQuery>;
+export type RescheduleInput = z.output<typeof rescheduleSchema>;
 export type CreateBookingInput = z.output<typeof createBookingSchema>;
 export type ListBookingsQuery = z.output<typeof listBookingsQuery>;
 export type BookingIdParam = z.output<typeof bookingIdParam>;

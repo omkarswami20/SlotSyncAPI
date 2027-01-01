@@ -60,6 +60,8 @@ describe('API documentation', () => {
         'POST /bookings',
         'GET /bookings',
         'POST /bookings/{id}/cancel',
+        'POST /bookings/{id}/reschedule',
+        'GET /bookings/{id}/slots',
         'POST /ai/parse-booking-request',
       ].sort(),
     );

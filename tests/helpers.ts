@@ -9,21 +9,27 @@ import type { Express } from 'express';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.ts';
 import { appOptions, configureApp } from '../src/app.setup.ts';
+import { CLOCK, type Clock } from '../src/common/clock.ts';
 import { ENV, loadEnv } from '../src/config/env.ts';
 import { DB, type Db } from '../src/db/client.ts';
 
 export interface TestContext {
   app: Express;
   db: Db;
+  dbFile: string;
   cleanup: () => Promise<void>;
 }
 
-/** Fresh app + fresh local SQLite file with all migrations applied. */
+/**
+ * Fresh app + fresh local SQLite file with all migrations applied. Pass `dbFile` to start the app
+ * on an existing database (a restart), and `clock` to decide what time it is.
+ */
 export async function createTestContext(
   overrides: Record<string, string> = {},
+  { dbFile: existing, clock }: { dbFile?: string; clock?: Clock } = {},
 ): Promise<TestContext> {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'slotsync-test-'));
-  const dbFile = path.join(dir, 'test.db').split(path.sep).join('/');
+  const dbFile = existing ?? path.join(dir, 'test.db').split(path.sep).join('/');
   const env = loadEnv({
     NODE_ENV: 'test',
     LOG_LEVEL: 'silent',
@@ -33,6 +39,8 @@ export async function createTestContext(
   const testingModule = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(ENV)
     .useValue(env)
+    .overrideProvider(CLOCK)
+    .useValue(clock ?? Date.now)
     .compile();
   const app = testingModule.createNestApplication<NestExpressApplication>(appOptions);
   configureApp(app);
@@ -40,6 +48,7 @@ export async function createTestContext(
   return {
     app: app.getHttpAdapter().getInstance(),
     db: app.get<Db>(DB),
+    dbFile,
     cleanup: async () => {
       await app.close(); // also closes the database
       // Windows may still hold the SQLite file briefly; leftover temp files are harmless.

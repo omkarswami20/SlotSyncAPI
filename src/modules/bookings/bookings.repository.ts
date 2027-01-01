@@ -116,16 +116,32 @@ export class BookingsRepository {
     return { bookings: page.rows.map(toBooking), total: Number(count.rows[0]?.n ?? 0) };
   }
 
-  /** Confirmed sessions of any of these people, on either side, that overlap [fromMs, toMs). */
-  async listBusy(userIds: string[], fromMs: number, toMs: number) {
+  /**
+   * Confirmed sessions of any of these people, on either side, that overlap [fromMs, toMs).
+   * `exceptId` leaves out the booking that is being moved.
+   */
+  async listBusy(userIds: string[], fromMs: number, toMs: number, exceptId = '') {
     const marks = userIds.map(() => '?').join(', ');
     const res = await this.db.execute({
       sql: `SELECT start_at, end_at FROM bookings
               WHERE (consultant_id IN (${marks}) OR customer_id IN (${marks}))
-                AND status = 'confirmed' AND start_at < ? AND end_at > ?`,
-      args: [...userIds, ...userIds, toMs, fromMs],
+                AND status = 'confirmed' AND start_at < ? AND end_at > ? AND id != ?`,
+      args: [...userIds, ...userIds, toMs, fromMs, exceptId],
     });
     return res.rows.map((r) => ({ startAt: Number(r.start_at), endAt: Number(r.end_at) }));
+  }
+
+  /**
+   * Moves a confirmed booking that has not started. True if it moved.
+   * Throws SLOT_TAKEN or CUSTOMER_BUSY (raised by a database trigger) if somebody is busy then.
+   */
+  async reschedule(id: string, startAt: number, endAt: number, now: number): Promise<boolean> {
+    const res = await this.db.execute({
+      sql: `UPDATE bookings SET start_at = ?, end_at = ?
+              WHERE id = ? AND status = 'confirmed' AND start_at > ? AND start_at != ?`,
+      args: [startAt, endAt, id, now, startAt],
+    });
+    return res.rowsAffected > 0;
   }
 
   /** Totals over confirmed bookings, in paise. */

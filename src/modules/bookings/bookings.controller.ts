@@ -15,13 +15,17 @@ import {
   bookingIdParam,
   createBookingSchema,
   listBookingsQuery,
+  rescheduleSchema,
+  rescheduleSlotsQuery,
   slotsQuery,
   type BookingIdParam,
   type CreateBookingInput,
   type ListBookingsQuery,
+  type RescheduleInput,
+  type RescheduleSlotsQuery,
   type SlotsQuery,
 } from './bookings.schemas.ts';
-import { BookingsService, type Booking } from './bookings.service.ts';
+import { BookingsService, type Booking, type Slot } from './bookings.service.ts';
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -47,6 +51,11 @@ const present = (b: Booking | null, viewerId: string) =>
     cancelReason: b.cancelReason,
   };
 
+const presentSlots = ({ timezone, slots }: { timezone: string | null; slots: Slot[] }) => ({
+  timezone,
+  slots: slots.map((s) => ({ startAt: iso(s.startAt), endAt: iso(s.endAt) })),
+});
+
 @ApiTags('Bookings')
 @Controller('bookings')
 export class BookingsController {
@@ -66,11 +75,7 @@ export class BookingsController {
     @CurrentUser() user: AuthUser,
     @Query(new ZodValidationPipe(slotsQuery)) query: SlotsQuery,
   ) {
-    const { timezone, slots } = await this.bookings.listSlots(user, query);
-    return {
-      timezone,
-      slots: slots.map((s) => ({ startAt: iso(s.startAt), endAt: iso(s.endAt) })),
-    };
+    return presentSlots(await this.bookings.listSlots(user, query));
   }
 
   @Get('platform-earnings')
@@ -118,6 +123,46 @@ export class BookingsController {
   ) {
     const { bookings, ...page } = await this.bookings.listMine(user.id, query);
     return { bookings: bookings.map((b) => present(b, user.id)), ...page };
+  }
+
+  @Get(':id/slots')
+  @RequirePermission('booking:reschedule')
+  @ApiOperation({
+    summary: 'List times a booking can move to',
+    description:
+      "For either side of the booking. Same rules as `/bookings/slots`: dates are in the consultant's time zone, at most 31 days, and both people are free.",
+  })
+  @ApiIdParam()
+  @ApiZodQuery(rescheduleSlotsQuery)
+  @ApiJson(200, 'SlotList', 'Free slots in UTC, without the current time of the booking')
+  @ApiErrors(400, 404)
+  async listRescheduleSlots(
+    @CurrentUser() user: AuthUser,
+    @Param(new ZodValidationPipe(bookingIdParam)) { id }: BookingIdParam,
+    @Query(new ZodValidationPipe(rescheduleSlotsQuery)) query: RescheduleSlotsQuery,
+  ) {
+    return presentSlots(await this.bookings.listRescheduleSlots(user, id, query));
+  }
+
+  @Post(':id/reschedule')
+  @HttpCode(200)
+  @RequirePermission('booking:reschedule')
+  @ApiOperation({
+    summary: 'Move a booking to another slot',
+    description:
+      'Either side, before the session starts. `startAt` must be a slot from `/bookings/{id}/slots`. The price stays the same. If the new time is refused (`409 SLOT_TAKEN`, `409 CUSTOMER_BUSY`, `422 INVALID_SLOT`, `422 TOO_FAR_AHEAD`) the booking stays where it was.',
+  })
+  @ApiIdParam()
+  @ApiZodBody(rescheduleSchema, { startAt: '2026-12-21T03:30:00.000Z' })
+  @ApiJson(200, 'BookingEnvelope', 'Moved')
+  @ApiErrors(400, 404, 409)
+  @ApiJson(422, 'Error', 'Not an available slot, or more than 90 days ahead')
+  async reschedule(
+    @CurrentUser() user: AuthUser,
+    @Param(new ZodValidationPipe(bookingIdParam)) { id }: BookingIdParam,
+    @Body(new ZodValidationPipe(rescheduleSchema)) input: RescheduleInput,
+  ) {
+    return { booking: present(await this.bookings.reschedule(user, id, input), user.id) };
   }
 
   @Post(':id/cancel')

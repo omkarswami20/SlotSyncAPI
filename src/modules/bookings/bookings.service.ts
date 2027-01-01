@@ -6,13 +6,19 @@ import { addDays, parseLocalDate, type LocalDate } from '../../common/time.ts';
 import type { AuthUser } from '../../common/types.ts';
 import { ENV, type Env } from '../../config/env.ts';
 import { AvailabilityService } from '../availability/availability.service.ts';
-import { MAX_RANGE_DAYS } from '../availability/slots.ts';
+import { MAX_RANGE_DAYS, type Slot } from '../availability/slots.ts';
 import { ServicesService } from '../services/services.service.ts';
 import { UsersService } from '../users/users.service.ts';
 import { BookingsRepository, type Booking } from './bookings.repository.ts';
-import type { CreateBookingInput, ListBookingsQuery, SlotsQuery } from './bookings.schemas.ts';
+import type {
+  CreateBookingInput,
+  ListBookingsQuery,
+  RescheduleInput,
+  RescheduleSlotsQuery,
+  SlotsQuery,
+} from './bookings.schemas.ts';
 
-export type { Booking };
+export type { Booking, Slot };
 
 /** How far ahead people can book. Schedules and prices are not reliable beyond that. */
 export const MAX_DAYS_AHEAD = 90;
@@ -23,8 +29,28 @@ const overlaps = (a: { startAt: number; endAt: number }, b: { startAt: number; e
 
 const slotTaken = () =>
   conflict('SLOT_TAKEN', 'That time was just taken. Please choose another one.');
+const alreadyCancelled = () => conflict('ALREADY_CANCELLED', 'This booking is already cancelled.');
+const alreadyThen = () => new AppError('INVALID_SLOT', 'The booking is already at that time.');
 
-/** Free slots, booking and cancelling. The double-booking guard lives in the database. */
+/** Whose slots, how long, and who else has to be free. */
+interface SlotSearch {
+  consultantId: string;
+  durationMinutes: number;
+  alsoFree?: string[];
+  /** The booking that is being moved: its own time does not count as busy. */
+  exceptBookingId?: string;
+}
+
+/** The database triggers have the last word, also when two requests race. */
+function toBookingError(err: unknown, customerBusyMessage: string): unknown {
+  const message = err instanceof Error ? err.message : '';
+  if (/CUSTOMER_BUSY/.test(message)) return conflict('CUSTOMER_BUSY', customerBusyMessage);
+  if (/SLOT_TAKEN/.test(message)) return slotTaken();
+  if (/CONSULTANT_INACTIVE/.test(message)) return notFound('Service not found.');
+  return err;
+}
+
+/** Free slots, booking, rescheduling and cancelling. The double-booking guard lives in the database. */
 @Injectable()
 export class BookingsService {
   constructor(
@@ -38,28 +64,25 @@ export class BookingsService {
 
   /** Times this customer can really book: the consultant and the customer are both free. */
   async listSlots(customer: AuthUser, input: SlotsQuery) {
-    const from = parseLocalDate(input.from);
-    const to = parseLocalDate(input.to);
-    if (!from || !to) throw badRequest('Dates must be YYYY-MM-DD.');
     const service = await this.requireBookable(input.serviceId);
     if (service.consultantId !== input.consultantId) throw notFound('Service not found.');
-    try {
-      const { timezone, slots } = await this.freeSlots(
-        input.consultantId,
-        service.durationMinutes,
-        from,
-        to,
-        [customer.id],
-      );
-      return { timezone, slots };
-    } catch (err) {
-      if (err instanceof RangeError) {
-        throw badRequest(
-          `"to" must not be before "from" and the range at most ${MAX_RANGE_DAYS} days.`,
-        );
-      }
-      throw err;
-    }
+    return this.freeSlotsBetween(input, {
+      consultantId: input.consultantId,
+      durationMinutes: service.durationMinutes,
+      alsoFree: [customer.id],
+    });
+  }
+
+  /** Times this booking can move to: both people are free, not counting the booking itself. */
+  async listRescheduleSlots(user: AuthUser, id: string, input: RescheduleSlotsQuery) {
+    const booking = await this.requireOwn(user, id);
+    const { timezone, slots } = await this.freeSlotsBetween(input, {
+      consultantId: booking.consultant.id,
+      durationMinutes: booking.service.durationMinutes,
+      alsoFree: [booking.customer.id],
+      exceptBookingId: id,
+    });
+    return { timezone, slots: slots.filter((s) => s.startAt !== booking.startAt) };
   }
 
   async book(customer: AuthUser, input: CreateBookingInput): Promise<Booking | null> {
@@ -69,33 +92,10 @@ export class BookingsService {
       throw conflict('CANNOT_BOOK_SELF', 'You cannot book your own service.');
     }
 
-    // The requested start must be one of the slots the server itself would offer.
-    // The client never decides what a valid slot is.
-    const startAt = Date.parse(input.startAt);
-    if (startAt > this.latestStart()) {
-      throw new AppError(
-        'TOO_FAR_AHEAD',
-        `You can book at most ${MAX_DAYS_AHEAD} days ahead. Choose an earlier time.`,
-      );
-    }
-    const day = new Date(startAt);
-    const utcDay: LocalDate = {
-      year: day.getUTCFullYear(),
-      month: day.getUTCMonth() + 1,
-      day: day.getUTCDate(),
-    };
-    const { allowed, slots } = await this.freeSlots(
+    const slot = await this.requireFreeSlot(input.startAt, {
       consultantId,
-      service.durationMinutes,
-      addDays(utcDay, -1), // a local date is always within one day of the UTC date
-      addDays(utcDay, 1),
-    );
-    const slot = slots.find((s) => s.startAt === startAt);
-    if (!slot) {
-      if (allowed.some((a) => a.startAt === startAt)) throw slotTaken();
-      throw new AppError('INVALID_SLOT', 'That time is not an available slot.');
-    }
-
+      durationMinutes: service.durationMinutes,
+    });
     const id = randomUUID();
     try {
       await this.bookings.insert({
@@ -109,15 +109,35 @@ export class BookingsService {
         commissionPaise: Math.round(service.priceInr * this.env.PLATFORM_COMMISSION_PERCENT),
       });
     } catch (err) {
-      // The database triggers have the last word, also when two requests race.
-      if (err instanceof Error && /CUSTOMER_BUSY/.test(err.message)) {
-        throw conflict('CUSTOMER_BUSY', 'You already have a session at that time.');
-      }
-      if (err instanceof Error && /SLOT_TAKEN/.test(err.message)) throw slotTaken();
-      if (err instanceof Error && /CONSULTANT_INACTIVE/.test(err.message)) {
-        throw notFound('Service not found.');
-      }
-      throw err;
+      throw toBookingError(err, 'You already have a session at that time.');
+    }
+    return this.bookings.findById(id);
+  }
+
+  /** Moves a booking in one step: if the new time is refused, nothing has changed. */
+  async reschedule(user: AuthUser, id: string, input: RescheduleInput): Promise<Booking | null> {
+    const booking = await this.requireOwn(user, id);
+    this.assertCanChange(booking, 'rescheduled');
+    if (Date.parse(input.startAt) === booking.startAt) throw alreadyThen();
+    const slot = await this.requireFreeSlot(input.startAt, {
+      consultantId: booking.consultant.id,
+      durationMinutes: booking.service.durationMinutes,
+      exceptBookingId: id,
+    });
+    let moved: boolean;
+    try {
+      moved = await this.bookings.reschedule(id, slot.startAt, slot.endAt, this.now());
+    } catch (err) {
+      const iAmTheCustomer = booking.customer.id === user.id;
+      throw toBookingError(
+        err,
+        `${iAmTheCustomer ? 'You already have' : 'The customer already has'} a session at that time.`,
+      );
+    }
+    if (!moved) {
+      // Somebody changed the booking after it was read above, so say what it is now.
+      this.assertCanChange(await this.requireOwn(user, id), 'rescheduled');
+      throw alreadyThen();
     }
     return this.bookings.findById(id);
   }
@@ -138,21 +158,25 @@ export class BookingsService {
   }
 
   async cancel(user: AuthUser, id: string): Promise<Booking | null> {
+    this.assertCanChange(await this.requireOwn(user, id), 'cancelled');
+    if (!(await this.bookings.cancel(id, user.id))) throw alreadyCancelled();
+    return this.bookings.findById(id);
+  }
+
+  /** Hides other people's bookings entirely. */
+  private async requireOwn(user: AuthUser, id: string): Promise<Booking> {
     const booking = await this.bookings.findById(id);
-    // Hide other people's bookings entirely.
     if (!booking || (booking.customer.id !== user.id && booking.consultant.id !== user.id)) {
       throw notFound('Booking not found.');
     }
-    if (booking.status === 'cancelled') {
-      throw conflict('ALREADY_CANCELLED', 'This booking is already cancelled.');
-    }
+    return booking;
+  }
+
+  private assertCanChange(booking: Booking, change: 'cancelled' | 'rescheduled'): void {
+    if (booking.status === 'cancelled') throw alreadyCancelled();
     if (booking.startAt <= this.now()) {
-      throw forbidden('A booking that has already started cannot be cancelled.');
+      throw forbidden(`A booking that has already started cannot be ${change}.`);
     }
-    if (!(await this.bookings.cancel(id, user.id))) {
-      throw conflict('ALREADY_CANCELLED', 'This booking is already cancelled.');
-    }
-    return this.bookings.findById(id);
   }
 
   private latestStart(): number {
@@ -173,18 +197,60 @@ export class BookingsService {
     return service;
   }
 
+  /** The free slots between two calendar dates from a query string. */
+  private async freeSlotsBetween(dates: { from: string; to: string }, search: SlotSearch) {
+    const from = parseLocalDate(dates.from);
+    const to = parseLocalDate(dates.to);
+    if (!from || !to) throw badRequest('Dates must be YYYY-MM-DD.');
+    try {
+      const { timezone, slots } = await this.freeSlots(search, from, to);
+      return { timezone, slots };
+    } catch (err) {
+      if (err instanceof RangeError) {
+        throw badRequest(
+          `"to" must not be before "from" and the range at most ${MAX_RANGE_DAYS} days.`,
+        );
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * The requested start must be one of the slots the server itself would offer.
+   * The client never decides what a valid slot is.
+   */
+  private async requireFreeSlot(wantedStart: string, search: SlotSearch) {
+    const startAt = Date.parse(wantedStart);
+    if (startAt > this.latestStart()) {
+      throw new AppError(
+        'TOO_FAR_AHEAD',
+        `You can book at most ${MAX_DAYS_AHEAD} days ahead. Choose an earlier time.`,
+      );
+    }
+    const day = new Date(startAt);
+    const utcDay: LocalDate = {
+      year: day.getUTCFullYear(),
+      month: day.getUTCMonth() + 1,
+      day: day.getUTCDate(),
+    };
+    const { allowed, slots } = await this.freeSlots(
+      search,
+      addDays(utcDay, -1), // a local date is always within one day of the UTC date
+      addDays(utcDay, 1),
+    );
+    const slot = slots.find((s) => s.startAt === startAt);
+    if (slot) return slot;
+    if (allowed.some((a) => a.startAt === startAt)) throw slotTaken();
+    throw new AppError('INVALID_SLOT', 'That time is not an available slot.');
+  }
+
   /**
    * `allowed`: slots the weekly rules give, from now until the booking limit. `slots`: those where
    * the consultant, and everybody in `alsoFree`, has no other session.
    * The difference is what tells "someone just took it" apart from "that was never a slot".
    */
-  private async freeSlots(
-    consultantId: string,
-    durationMinutes: number,
-    from: LocalDate,
-    to: LocalDate,
-    alsoFree: string[] = [],
-  ) {
+  private async freeSlots(search: SlotSearch, from: LocalDate, to: LocalDate) {
+    const { consultantId, durationMinutes, alsoFree = [], exceptBookingId } = search;
     const { timezone, slots } = await this.availability.slotsFor(
       consultantId,
       durationMinutes,
@@ -195,7 +261,12 @@ export class BookingsService {
     if (allowed.length === 0) return { timezone, allowed, slots: [] };
     const first = allowed[0]!.startAt;
     const last = allowed[allowed.length - 1]!.endAt;
-    const busy = await this.bookings.listBusy([consultantId, ...alsoFree], first, last);
+    const busy = await this.bookings.listBusy(
+      [consultantId, ...alsoFree],
+      first,
+      last,
+      exceptBookingId,
+    );
     return { timezone, allowed, slots: allowed.filter((s) => !busy.some((b) => overlaps(s, b))) };
   }
 }

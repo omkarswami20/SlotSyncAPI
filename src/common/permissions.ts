@@ -16,6 +16,7 @@ export type Permission =
   | 'booking:create'
   | 'booking:read_own'
   | 'booking:cancel'
+  | 'booking:reschedule'
   | 'earnings:read';
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
@@ -29,6 +30,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'booking:create',
     'booking:read_own',
     'booking:cancel',
+    'booking:reschedule',
   ],
   // Waiting for approval: only their own account and application.
   applicant: [
@@ -48,6 +50,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     // No booking:create or catalog:read: booking needs a customer account.
     'booking:read_own',
     'booking:cancel',
+    'booking:reschedule',
   ],
   admin: [
     'me:read',
