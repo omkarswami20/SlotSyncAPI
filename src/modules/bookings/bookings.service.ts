@@ -185,8 +185,18 @@ export class BookingsService {
     return this.bookings.findById(id);
   }
 
+  /** True for the customer of a session that took place and has no review yet. */
+  canReview(booking: Booking, userId: string): boolean {
+    return (
+      booking.customer.id === userId &&
+      booking.status === 'confirmed' &&
+      booking.endAt <= this.now() &&
+      booking.review === null
+    );
+  }
+
   /** Hides other people's bookings entirely. */
-  private async requireOwn(user: AuthUser, id: string): Promise<Booking> {
+  async requireOwn(user: AuthUser, id: string): Promise<Booking> {
     const booking = await this.bookings.findById(id);
     if (!booking || (booking.customer.id !== user.id && booking.consultant.id !== user.id)) {
       throw notFound('Booking not found.');

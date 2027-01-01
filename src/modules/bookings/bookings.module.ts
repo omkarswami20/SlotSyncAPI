@@ -12,5 +12,6 @@ import { BookingsService } from './bookings.service.ts';
   imports: [ServicesModule, AvailabilityModule, UsersModule, NotificationsModule],
   controllers: [BookingsController],
   providers: [BookingsService, BookingsRepository, clockProvider],
+  exports: [BookingsService],
 })
 export class BookingsModule {}

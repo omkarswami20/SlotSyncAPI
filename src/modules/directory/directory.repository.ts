@@ -6,6 +6,8 @@ export interface ListedConsultant {
   fullName: string;
   headline: string | null;
   bio: string | null;
+  /** The average is null before the first review. */
+  rating: { average: number | null; count: number };
 }
 
 const text = (value: unknown) => (value == null ? null : String(value));
@@ -15,6 +17,10 @@ const toListed = (r: Record<string, unknown>): ListedConsultant => ({
   fullName: String(r.full_name),
   headline: text(r.headline),
   bio: text(r.bio),
+  rating: {
+    average: r.rating_average == null ? null : Number(r.rating_average),
+    count: Number(r.rating_count),
+  },
 });
 
 @Injectable()

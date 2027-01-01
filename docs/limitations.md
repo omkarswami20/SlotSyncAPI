@@ -21,6 +21,8 @@ Free-tier facts change. Re-check provider pages before relying on them.
 
 - Public profiles can be read without a login (name, headline, bio, services). Reading is limited to 120 requests a minute per address, and the list of all consultants needs an account.
 
+- Reviews are published without a check, and nobody can remove one yet. An admin would need SQL.
+
 ## Operations
 - Migrations are **forward only**: there is no rollback. To undo a change, write a new migration. Test migrations on a copy of the data (or a Turso branch) before production.
 - Expired sessions are pruned at startup and then hourly by a background job inside the web process. With several instances every instance runs it, which is harmless but redundant.

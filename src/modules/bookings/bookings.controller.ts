@@ -26,36 +26,8 @@ import {
   type RescheduleSlotsQuery,
   type SlotsQuery,
 } from './bookings.schemas.ts';
-import { BookingsService, type Booking, type Slot } from './bookings.service.ts';
-
-const iso = (ms: number) => new Date(ms).toISOString();
-
-/** The platform's cut and the consultant's earnings are shown to the consultant only. */
-const present = (b: Booking | null, viewerId: string) =>
-  b && {
-    ...(b.consultant.id === viewerId
-      ? {
-          commissionInr: b.commissionPaise / 100,
-          earningsInr: (b.pricePaise - b.commissionPaise) / 100,
-        }
-      : {}),
-    priceInr: b.pricePaise / 100,
-    id: b.id,
-    consultant: b.consultant,
-    customer: b.customer,
-    service: b.service,
-    startAt: iso(b.startAt),
-    endAt: iso(b.endAt),
-    status: b.status,
-    cancelledAt: b.cancelledAt === null ? null : iso(b.cancelledAt),
-    cancelledBy: b.cancelledBy,
-    cancelReason: b.cancelReason,
-  };
-
-const presentSlots = ({ timezone, slots }: { timezone: string | null; slots: Slot[] }) => ({
-  timezone,
-  slots: slots.map((s) => ({ startAt: iso(s.startAt), endAt: iso(s.endAt) })),
-});
+import { presentBooking, presentSlots } from './bookings.presenter.ts';
+import { BookingsService, type Booking } from './bookings.service.ts';
 
 @ApiTags('Bookings')
 @Controller('bookings')
@@ -110,7 +82,7 @@ export class BookingsController {
     @Body(new ZodValidationPipe(createBookingSchema)) input: CreateBookingInput,
     @RequestId() requestId: string,
   ) {
-    return { booking: present(await this.bookings.book(user, input, requestId), user.id) };
+    return { booking: this.present(await this.bookings.book(user, input, requestId), user) };
   }
 
   @Get()
@@ -124,7 +96,7 @@ export class BookingsController {
     @Query(new ZodValidationPipe(listBookingsQuery)) query: ListBookingsQuery,
   ) {
     const { bookings, ...page } = await this.bookings.listMine(user.id, query);
-    return { bookings: bookings.map((b) => present(b, user.id)), ...page };
+    return { bookings: bookings.map((b) => this.present(b, user)), ...page };
   }
 
   @Get(':id/slots')
@@ -166,7 +138,7 @@ export class BookingsController {
     @RequestId() requestId: string,
   ) {
     return {
-      booking: present(await this.bookings.reschedule(user, id, input, requestId), user.id),
+      booking: this.present(await this.bookings.reschedule(user, id, input, requestId), user),
     };
   }
 
@@ -186,6 +158,15 @@ export class BookingsController {
     @Param(new ZodValidationPipe(bookingIdParam)) { id }: BookingIdParam,
     @RequestId() requestId: string,
   ) {
-    return { booking: present(await this.bookings.cancel(user, id, requestId), user.id) };
+    return { booking: this.present(await this.bookings.cancel(user, id, requestId), user) };
+  }
+
+  private present(booking: Booking | null, { id }: AuthUser) {
+    return (
+      booking && {
+        ...presentBooking(booking, id),
+        canReview: this.bookings.canReview(booking, id),
+      }
+    );
   }
 }

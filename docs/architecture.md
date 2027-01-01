@@ -58,7 +58,7 @@ src/
   common/                  errors, types, time zones, permission table, rate limiters,
                            decorators/ guards/ filters/ pipes/ middleware/
   config/ db/ logging/     env, libSQL client + transactions + migrations, pino
-  modules/                 users, auth, consultants (applications), directory (public profiles), services, availability, bookings, notifications, admin, ai, health
+  modules/                 users, auth, consultants (applications), directory (public profiles), reviews, services, availability, bookings, notifications, admin, ai, health
   openapi/                 documentation decorators, response schemas, Swagger UI
   scripts/                 migrate, seed:admin
 ```
@@ -85,6 +85,7 @@ src/
 | `availability_rules` | weekly working hours as local minutes, overlap guarded by a trigger |
 | `availability_exceptions`, `availability_exception_hours` | one date that does not follow the weekly hours; no hours means blocked |
 | `bookings` | UTC start/end, confirmed or cancelled, double booking and the consultant's buffer guarded by triggers for a new and for a moved booking |
+| `reviews` | stars and text, one per booking: the booking id is the primary key, so two reviews cannot race |
 | `outbox` | messages about bookings: what to send, its fixed key, pending / delivered / dead |
 
 SQLite `STRICT` tables, foreign keys on, plain `.sql` migrations applied in order and recorded in a migrations table.

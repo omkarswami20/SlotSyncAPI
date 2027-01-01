@@ -16,6 +16,7 @@ export interface CatalogConsultant {
   fullName: string;
   headline: string | null;
   bio: string | null;
+  rating: { average: number | null; count: number };
   services: Offering[];
 }
 
@@ -81,7 +82,8 @@ export class ServicesRepository {
   /** Active consultants that offer at least one active service, with those services. */
   async catalog(): Promise<CatalogConsultant[]> {
     const res = await this.db.execute(
-      `SELECT s.*, c.full_name, c.headline, c.bio FROM services s
+      `SELECT s.*, c.full_name, c.headline, c.bio, c.rating_average, c.rating_count
+         FROM services s
          JOIN listed_consultants c ON c.id = s.consultant_id
          WHERE s.active = 1 ORDER BY c.full_name, s.created_at`,
     );
@@ -93,6 +95,10 @@ export class ServicesRepository {
         fullName: String(row.full_name),
         headline: row.headline == null ? null : String(row.headline),
         bio: row.bio == null ? null : String(row.bio),
+        rating: {
+          average: row.rating_average == null ? null : Number(row.rating_average),
+          count: Number(row.rating_count),
+        },
         services: [],
       };
       entry.services.push(o);

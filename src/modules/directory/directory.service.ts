@@ -15,9 +15,15 @@ export class DirectoryService {
   ) {}
 
   async publicProfile(consultantId: string) {
+    const consultant = await this.requireListed(consultantId);
+    return { ...consultant, services: await this.services.listActive(consultantId) };
+  }
+
+  /** The consultant, if customers may see them. */
+  async requireListed(consultantId: string) {
     const consultant = await this.directory.findListed(consultantId);
     if (!consultant) throw notFound('Consultant not found.');
-    return { ...consultant, services: await this.services.listActive(consultantId) };
+    return consultant;
   }
 
   /** My own text, also while nobody can see it yet. */

@@ -50,6 +50,8 @@ describe('API documentation', () => {
         'POST /admin/consultant-applications/{id}/approve',
         'POST /admin/consultant-applications/{id}/reject',
         'GET /consultants/{id}',
+        'GET /consultants/{id}/reviews',
+        'POST /bookings/{id}/review',
         'GET /consultants/me/profile',
         'PUT /consultants/me/profile',
         'GET /services/catalog',

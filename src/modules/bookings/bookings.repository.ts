@@ -19,16 +19,19 @@ export interface Booking {
   cancelReason: string | null;
   pricePaise: number;
   commissionPaise: number;
+  review: { rating: number; comment: string | null; createdAt: number } | null;
 }
 
 const SELECT = `SELECT b.id, b.consultant_id, b.customer_id, b.service_id, b.start_at, b.end_at,
                        b.status, b.cancelled_at, b.cancelled_by, b.cancel_reason, b.price_paise, b.commission_paise,
                        co.full_name AS consultant_name, cu.full_name AS customer_name,
-                       s.name AS service_name, s.duration_minutes
+                       s.name AS service_name, s.duration_minutes,
+                       r.rating, r.comment, r.created_at AS reviewed_at
                 FROM bookings b
                 JOIN users co ON co.id = b.consultant_id
                 JOIN users cu ON cu.id = b.customer_id
-                JOIN services s ON s.id = b.service_id`;
+                JOIN services s ON s.id = b.service_id
+                LEFT JOIN reviews r ON r.booking_id = b.id`;
 
 const cancelledBy = (r: Record<string, unknown>): Booking['cancelledBy'] => {
   if (r.cancelled_by == null) return null;
@@ -53,6 +56,14 @@ const toBooking = (r: Record<string, unknown>): Booking => ({
   cancelReason: r.cancel_reason == null ? null : String(r.cancel_reason),
   pricePaise: Number(r.price_paise),
   commissionPaise: Number(r.commission_paise),
+  review:
+    r.rating == null
+      ? null
+      : {
+          rating: Number(r.rating),
+          comment: r.comment == null ? null : String(r.comment),
+          createdAt: Number(r.reviewed_at),
+        },
 });
 
 @Injectable()

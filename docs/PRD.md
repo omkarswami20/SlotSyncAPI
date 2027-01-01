@@ -61,6 +61,7 @@ A consultant account without the customer role cannot book.
 | Cancelling | only the two parties, only before the start; a cancelled booking never comes back |
 | Rescheduling | only the two parties, only before the start, to a slot the server offers; same price; refused means unchanged |
 | Public profile | name, headline, bio and active services, open without a login so the link can be shared. Headline and bio start as the text of the approved application. Hidden for suspended consultants and those without an active service. Never an email address |
+| Reviews | 1 to 5 stars with optional text (at most 1000 characters), one per session, by its customer, after the end of a confirmed session. Cannot be changed or removed. Everybody can read them, with the first name of the author only. The average has one decimal |
 | Messages | both people hear about a booked, moved or cancelled session, and get a reminder one hour before |
 | Money | stored in paise; commission is 6% by default; price and commission are copied onto the booking |
 | Privacy | commission and earnings on a booking are shown to its consultant only; other people's bookings return 404 |
@@ -76,7 +77,7 @@ A consultant account without the customer role cannot book.
 | Services | create, list, deactivate, fee | edit, reactivate, description, category |
 | Availability | weekly hours, time zone, daylight saving, days off, days with other hours, buffer, minimum notice | how far ahead, per consultant |
 | Booking | slots, book, list in pages, reschedule, cancel, race safety | detail, more filters, completed, no-show |
-| Discovery | catalog, AI search, public profile | search, filters, reviews, skills and languages |
+| Discovery | catalog, AI search, public profile, reviews | search, filters, skills and languages |
 | Messages | booking messages in the app and by email, reminders, retry of failed ones | calendar file, preferences |
 | Money | fee and commission recorded | payment, refund, payouts |
 | Admin | users, suspend, applications, earnings total | dashboard, booking list, audit log |
@@ -84,7 +85,7 @@ A consultant account without the customer role cannot book.
 
 ## 6. APIs that exist today
 
-Base path `/api/v1`, except health. 44 documented endpoints.
+Base path `/api/v1`, except health. 46 documented endpoints.
 
 | Method and path | Who | Purpose |
 | :-- | :-- | :-- |
@@ -98,6 +99,8 @@ Base path `/api/v1`, except health. 44 documented endpoints.
 | `GET /consultant-applications/mine` | customer, applicant, consultant | my applications |
 | `GET /services/catalog` | customer | consultants and their services |
 | `GET /consultants/{id}` | anyone | public profile |
+| `GET /consultants/{id}/reviews` | anyone | reviews, in pages |
+| `POST /bookings/{id}/review` | the customer | review a past session |
 | `GET`, `PUT /consultants/me/profile` | consultant | my headline and bio |
 | `GET /services/mine`, `POST /services` | consultant | list or add a service |
 | `DELETE /services/{id}` | consultant | deactivate a service |
@@ -169,10 +172,10 @@ Technical note: a buffer checked only in the service can lose a race, so the dat
 | API | Purpose |
 | :-- | :-- |
 | `GET /consultants?q=&skill=&language=&minPrice=&maxPrice=&minRating=&page=` | search |
-| `GET /consultants/{id}` | done: public profile, services |
-| `POST /bookings/{id}/review`, `GET /consultants/{id}/reviews` | rate and read |
+| `GET /consultants/{id}` | done: public profile, services, rating |
+| `POST /bookings/{id}/review`, `GET /consultants/{id}/reviews` | done: rate and read |
 
-- [ ] One review per completed booking, 1 to 5 stars, by its customer only.
+- [x] One review per completed booking, 1 to 5 stars, by its customer only.
 - [x] Suspended consultants and those without active services do not appear.
 - [x] No email address appears in any public reply.
 
@@ -232,7 +235,7 @@ Recurring bookings, coupons, waiting list, Google Calendar sync, WhatsApp messag
 ## 8. Data model
 
 **Today:** `users`, `user_roles`, `sessions`, `consultant_applications`, `consultant_profiles`, `services`,
-`availability_rules`, `availability_exceptions`, `availability_exception_hours`, `bookings`, `outbox`, `schema_migrations`.
+`availability_rules`, `availability_exceptions`, `availability_exception_hours`, `bookings`, `reviews`, `outbox`, `schema_migrations`.
 
 **Planned additions**
 
@@ -240,7 +243,6 @@ Recurring bookings, coupons, waiting list, Google Calendar sync, WhatsApp messag
 | :-- | :-- |
 | M1 | `bookings`: more statuses |
 | M2 | skills and languages; service description |
-| M3 | `reviews` |
 | M4 | `account_tokens`; `users.email_verified_at` |
 | M5 | `payments`, `payouts`, `webhook_events` |
 | M6 | `audit_log`; rejection reason on applications |

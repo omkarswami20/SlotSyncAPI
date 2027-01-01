@@ -17,6 +17,11 @@ const notification = {
   readAt: { type: 'string', format: 'date-time', nullable: true },
   createdAt: { type: 'string', format: 'date-time' },
 };
+const review = {
+  rating: { type: 'integer', minimum: 1, maximum: 5 },
+  comment: { type: 'string', nullable: true },
+  createdAt: { type: 'string', format: 'date-time' },
+};
 const timeRange = {
   type: 'object',
   properties: {
@@ -97,6 +102,36 @@ export const schemas = {
     type: 'object',
     properties: { services: { type: 'array', items: ref('Service') } },
   },
+  Rating: {
+    type: 'object',
+    properties: {
+      average: {
+        type: 'number',
+        nullable: true,
+        example: 4.5,
+        description: 'Null without reviews',
+      },
+      count: { type: 'integer' },
+    },
+  },
+  Review: {
+    type: 'object',
+    properties: review,
+  },
+  ReviewEnvelope: { type: 'object', properties: { review: ref('Review') } },
+  ReviewsPage: {
+    type: 'object',
+    properties: {
+      reviews: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { author: { type: 'string', description: 'First name only' }, ...review },
+        },
+      },
+      ...pageNumbers,
+    },
+  },
   Consultant: {
     type: 'object',
     properties: {
@@ -104,6 +139,7 @@ export const schemas = {
       fullName: { type: 'string' },
       headline: { type: 'string', nullable: true },
       bio: { type: 'string', nullable: true },
+      rating: ref('Rating'),
       services: { type: 'array', items: ref('Service') },
     },
   },
@@ -227,6 +263,8 @@ export const schemas = {
         enum: ['customer', 'consultant', 'platform', null],
       },
       cancelReason: { type: 'string', nullable: true, description: 'Set by the platform' },
+      review: { type: 'object', nullable: true, properties: review },
+      canReview: { type: 'boolean', description: 'You may review it now' },
     },
   },
   BookingEnvelope: { type: 'object', properties: { booking: ref('Booking') } },

@@ -18,6 +18,7 @@ import { ConsultantsModule } from './modules/consultants/consultants.module.ts';
 import { DirectoryModule } from './modules/directory/directory.module.ts';
 import { HealthModule } from './modules/health/health.module.ts';
 import { NotificationsModule } from './modules/notifications/notifications.module.ts';
+import { ReviewsModule } from './modules/reviews/reviews.module.ts';
 import { ServicesModule } from './modules/services/services.module.ts';
 import { UsersModule } from './modules/users/users.module.ts';
 
@@ -30,6 +31,7 @@ const features = [
   AvailabilityModule,
   NotificationsModule,
   BookingsModule,
+  ReviewsModule,
   AdminModule,
   AiModule,
   PrivatePathsModule, // must stay last, see the module

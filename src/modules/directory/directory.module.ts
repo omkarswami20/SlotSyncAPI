@@ -10,5 +10,6 @@ import { MyProfileController } from './my-profile.controller.ts';
   imports: [ConsultantsModule, ServicesModule],
   controllers: [MyProfileController, DirectoryController],
   providers: [DirectoryService, DirectoryRepository],
+  exports: [DirectoryService],
 })
 export class DirectoryModule {}
