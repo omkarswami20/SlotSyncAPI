@@ -1,5 +1,6 @@
 import type { OpenAPIObject } from '@nestjs/swagger';
 import { ERROR_STATUS } from '../common/errors.ts';
+import { AUDIT_ACTIONS } from '../modules/audit/audit.schemas.ts';
 
 type Schemas = NonNullable<NonNullable<OpenAPIObject['components']>['schemas']>;
 
@@ -182,6 +183,39 @@ export const schemas = {
           },
         },
       },
+    },
+  },
+  AuditPage: {
+    type: 'object',
+    properties: {
+      entries: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            id: { type: 'integer' },
+            action: { type: 'string', enum: [...AUDIT_ACTIONS] },
+            createdAt: { type: 'string', format: 'date-time' },
+            actor: {
+              type: 'object',
+              properties: { id: { type: 'string', format: 'uuid' }, fullName: { type: 'string' } },
+            },
+            user: {
+              type: 'object',
+              nullable: true,
+              description: 'The person it was about. Null for emails',
+              properties: {
+                id: { type: 'string', format: 'uuid' },
+                fullName: { type: 'string' },
+                email: { type: 'string' },
+              },
+            },
+            targetId: { type: 'string', description: 'The application, account or notification' },
+            requestId: { type: 'string', description: 'The request in the server log' },
+          },
+        },
+      },
+      ...pageNumbers,
     },
   },
   FavouriteState: { type: 'object', properties: { favourite: { type: 'boolean' } } },

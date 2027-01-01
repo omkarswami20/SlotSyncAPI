@@ -77,14 +77,6 @@ export class UsersRepository {
     return { users, total };
   }
 
-  async setStatus(id: string, status: 'active' | 'suspended'): Promise<boolean> {
-    const res = await this.db.execute({
-      sql: 'UPDATE users SET status = ? WHERE id = ?',
-      args: [status, id],
-    });
-    return res.rowsAffected > 0;
-  }
-
   async updatePasswordHash(id: string, hash: string): Promise<void> {
     await this.db.execute({
       sql: 'UPDATE users SET password_hash = ? WHERE id = ?',

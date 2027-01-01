@@ -86,6 +86,7 @@ describe('API documentation', () => {
         'POST /notifications/{id}/read',
         'GET /admin/notifications/failed',
         'POST /admin/notifications/{id}/retry',
+        'GET /admin/audit-log',
         'POST /ai/parse-booking-request',
       ].sort(),
     );

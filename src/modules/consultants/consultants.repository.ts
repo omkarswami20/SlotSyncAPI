@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DB, type Db } from '../../db/client.ts';
 import { withTransaction } from '../../db/transaction.ts';
+import { AuditService, type Actor } from '../audit/audit.service.ts';
 
 export type ApplicationStatus = 'pending' | 'approved' | 'rejected';
 
@@ -36,7 +37,10 @@ function toApplication(r: Record<string, unknown>): Application {
 
 @Injectable()
 export class ConsultantsRepository {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly audit: AuditService,
+  ) {}
 
   async create(input: { id: string; userId: string; headline: string; bio: string }) {
     await this.db.execute({
@@ -64,14 +68,14 @@ export class ConsultantsRepository {
     return res.rows.map(toApplication);
   }
 
-  /** True if a pending application was approved. Approving and granting the role is atomic. */
-  async approve(id: string, userId: string, reviewerId: string): Promise<boolean> {
+  /** True if a pending application was approved. Approving, role and audit entry are atomic. */
+  async approve(id: string, userId: string, reviewer: Actor): Promise<boolean> {
     return withTransaction(this.db, async (tx) => {
       const res = await tx.execute({
         sql: `UPDATE consultant_applications
                 SET status = 'approved', reviewed_by = ?, reviewed_at = ?
                 WHERE id = ? AND status = 'pending'`,
-        args: [reviewerId, Date.now(), id],
+        args: [reviewer.id, Date.now(), id],
       });
       if (res.rowsAffected === 0) return false;
       await tx.execute({
@@ -82,19 +86,32 @@ export class ConsultantsRepository {
         sql: "DELETE FROM user_roles WHERE user_id = ? AND role = 'applicant'",
         args: [userId],
       });
+      await this.audit.record(tx, reviewer, {
+        action: 'application.approved',
+        targetId: id,
+        userId,
+      });
       return true;
     });
   }
 
   /** True if a pending application was rejected. */
-  async reject(id: string, reviewerId: string): Promise<boolean> {
-    const res = await this.db.execute({
-      sql: `UPDATE consultant_applications
-              SET status = 'rejected', reviewed_by = ?, reviewed_at = ?
-              WHERE id = ? AND status = 'pending'`,
-      args: [reviewerId, Date.now(), id],
+  async reject(id: string, userId: string, reviewer: Actor): Promise<boolean> {
+    return withTransaction(this.db, async (tx) => {
+      const res = await tx.execute({
+        sql: `UPDATE consultant_applications
+                SET status = 'rejected', reviewed_by = ?, reviewed_at = ?
+                WHERE id = ? AND status = 'pending'`,
+        args: [reviewer.id, Date.now(), id],
+      });
+      if (res.rowsAffected === 0) return false;
+      await this.audit.record(tx, reviewer, {
+        action: 'application.rejected',
+        targetId: id,
+        userId,
+      });
+      return true;
     });
-    return res.rowsAffected > 0;
   }
 
   async findById(id: string): Promise<Application | null> {

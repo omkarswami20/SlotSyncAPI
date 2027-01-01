@@ -29,6 +29,8 @@ Free-tier facts change. Re-check provider pages before relying on them.
 
 - Earnings are the agreed fees of sessions that ended. SlotSync takes no payments, and it does not know whether a session really took place.
 
+- The audit log is safe from the API and from ordinary SQL, not from somebody who may change the schema: they can drop the triggers. A copy outside the database would be the next step. If the server stops between an accepted email retry and its entry, that entry is missing.
+
 ## Operations
 - Migrations are **forward only**: there is no rollback. To undo a change, write a new migration. Test migrations on a copy of the data (or a Turso branch) before production.
 - Expired sessions are pruned at startup and then hourly by a background job inside the web process. With several instances every instance runs it, which is harmless but redundant.

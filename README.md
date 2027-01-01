@@ -145,6 +145,7 @@ Interactive docs with request examples: `/docs` (Swagger UI) and `/openapi.json`
 | POST               | `/bookings/:id/reschedule`                                                                    | the two parties      |
 | GET                | `/notifications?page=&limit=`                                                                 | logged in (own)      |
 | POST               | `/notifications/:id/read`, `/notifications/read-all`                                          | logged in (own)      |
+| GET                | `/admin/audit-log?action=&from=&to=&page=&limit=`                                             | admin                |
 | GET                | `/admin/notifications/failed?page=&limit=`                                                    | admin                |
 | POST               | `/admin/notifications/:id/retry`                                                              | admin                |
 | GET                | `/admin/users?page=&limit=`                                                                   | admin                |
@@ -228,7 +229,7 @@ src/
   common/                errors, time zone helpers, permission table, decorators, guards, filter, Zod pipe
   config/ db/ logging/   env validation, libSQL client and migrations, pino; each with its Nest module
   modules/<name>/        <name>.module, .controller, .service, .repository, .schemas
-                         users, auth, consultants, directory, reviews, earnings, services, availability, bookings, notifications, admin, ai, health
+                         users, auth, consultants, directory, reviews, earnings, audit, services, availability, bookings, notifications, admin, ai, health
   openapi/               documentation decorators, response schemas, Swagger UI
   scripts/               migrate, seed:admin
 migrations/              plain .sql files, applied in order and recorded

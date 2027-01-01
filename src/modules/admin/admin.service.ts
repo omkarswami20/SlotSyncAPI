@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { conflict, notFound } from '../../common/errors.ts';
+import { AuditService, type Actor } from '../audit/audit.service.ts';
 import { ConsultantsService } from '../consultants/consultants.service.ts';
 import { NotificationsService } from '../notifications/notifications.service.ts';
 import { UsersService } from '../users/users.service.ts';
@@ -15,6 +16,7 @@ export class AdminService {
     private readonly admin: AdminRepository,
     private readonly consultants: ConsultantsService,
     private readonly notifications: NotificationsService,
+    private readonly audit: AuditService,
   ) {}
 
   listUsers(page: number, limit: number) {
@@ -22,8 +24,8 @@ export class AdminService {
   }
 
   /** Blocks the account, signs it out and cancels the sessions it was going to give. */
-  async suspend(actorId: string, targetId: string, requestId: string): Promise<void> {
-    if (actorId === targetId) {
+  async suspend(actor: Actor, targetId: string): Promise<void> {
+    if (actor.id === targetId) {
       throw conflict('CANNOT_SUSPEND_SELF', 'You cannot suspend your own account.');
     }
     const target = await this.users.findById(targetId);
@@ -31,30 +33,37 @@ export class AdminService {
     if (target.user.roles.includes('admin') && (await this.users.countActiveAdmins()) <= 1) {
       throw conflict('LAST_ADMIN', 'You cannot suspend the last active admin.');
     }
-    await this.admin.suspend(targetId, actorId, SUSPENDED_REASON, requestId);
+    await this.admin.suspend(targetId, actor, SUSPENDED_REASON);
   }
 
-  async unsuspend(targetId: string): Promise<void> {
-    if (!(await this.users.setStatus(targetId, 'active'))) throw notFound('User not found.');
+  async unsuspend(actor: Actor, targetId: string): Promise<void> {
+    if (!(await this.users.findById(targetId))) throw notFound('User not found.');
+    await this.admin.unsuspend(targetId, actor);
   }
 
   listApplications(status: ApplicationsQuery['status']) {
     return this.consultants.list(status);
   }
 
-  approveApplication(adminId: string, applicationId: string): Promise<void> {
-    return this.consultants.approve(adminId, applicationId);
+  approveApplication(actor: Actor, applicationId: string): Promise<void> {
+    return this.consultants.approve(actor, applicationId);
   }
 
-  rejectApplication(adminId: string, applicationId: string): Promise<void> {
-    return this.consultants.reject(adminId, applicationId);
+  rejectApplication(actor: Actor, applicationId: string): Promise<void> {
+    return this.consultants.reject(actor, applicationId);
   }
 
   listFailedNotifications(query: FailedNotificationsQuery, requestId: string) {
     return this.notifications.listFailed(query, requestId);
   }
 
-  retryNotification(id: string, requestId: string) {
-    return this.notifications.retry(id, requestId);
+  async retryNotification(actor: Actor, id: string) {
+    const notification = await this.notifications.retry(id, actor.requestId);
+    await this.audit.recordAfterwards(actor, {
+      action: 'email.retried',
+      targetId: id,
+      userId: null, // the other system tells us the booking, not the person
+    });
+    return notification;
   }
 }

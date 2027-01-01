@@ -10,6 +10,7 @@ import { DatabaseModule } from './db/database.module.ts';
 import { LoggingModule } from './logging/logging.module.ts';
 import { AdminModule } from './modules/admin/admin.module.ts';
 import { AiModule } from './modules/ai/ai.module.ts';
+import { AuditModule } from './modules/audit/audit.module.ts';
 import { AuthModule } from './modules/auth/auth.module.ts';
 import { SessionAuthGuard } from './modules/auth/session-auth.guard.ts';
 import { AvailabilityModule } from './modules/availability/availability.module.ts';
@@ -36,6 +37,7 @@ const features = [
   EarningsModule,
   AdminModule,
   AiModule,
+  AuditModule,
   PrivatePathsModule, // must stay last, see the module
 ];
 

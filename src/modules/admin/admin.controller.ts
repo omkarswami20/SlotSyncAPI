@@ -50,7 +50,7 @@ export class AdminController {
     @Param(new ZodValidationPipe(idParam)) { id }: IdParam,
     @RequestId() requestId: string,
   ): Promise<void> {
-    await this.admin.suspend(user.id, id, requestId);
+    await this.admin.suspend({ id: user.id, requestId }, id);
   }
 
   @Post('users/:id/unsuspend')
@@ -60,8 +60,12 @@ export class AdminController {
   @ApiIdParam()
   @ApiNoContentResponse({ description: 'User reactivated' })
   @ApiErrors(400, 404)
-  async unsuspend(@Param(new ZodValidationPipe(idParam)) { id }: IdParam): Promise<void> {
-    await this.admin.unsuspend(id);
+  async unsuspend(
+    @CurrentUser() user: AuthUser,
+    @Param(new ZodValidationPipe(idParam)) { id }: IdParam,
+    @RequestId() requestId: string,
+  ): Promise<void> {
+    await this.admin.unsuspend({ id: user.id, requestId }, id);
   }
 
   @Get('consultant-applications')
@@ -89,8 +93,9 @@ export class AdminController {
   async approve(
     @CurrentUser() user: AuthUser,
     @Param(new ZodValidationPipe(idParam)) { id }: IdParam,
+    @RequestId() requestId: string,
   ): Promise<void> {
-    await this.admin.approveApplication(user.id, id);
+    await this.admin.approveApplication({ id: user.id, requestId }, id);
   }
 
   @Post('consultant-applications/:id/reject')
@@ -103,8 +108,9 @@ export class AdminController {
   async reject(
     @CurrentUser() user: AuthUser,
     @Param(new ZodValidationPipe(idParam)) { id }: IdParam,
+    @RequestId() requestId: string,
   ): Promise<void> {
-    await this.admin.rejectApplication(user.id, id);
+    await this.admin.rejectApplication({ id: user.id, requestId }, id);
   }
 
   @Get('notifications/failed')
@@ -136,9 +142,10 @@ export class AdminController {
   @ApiJson(202, 'AdminNotificationEnvelope', 'Waiting for delivery again')
   @ApiErrors(400, 404, 409, 429, 503)
   async retryNotification(
+    @CurrentUser() user: AuthUser,
     @Param(new ZodValidationPipe(idParam)) { id }: IdParam,
     @RequestId() requestId: string,
   ) {
-    return { notification: await this.admin.retryNotification(id, requestId) };
+    return { notification: await this.admin.retryNotification({ id: user.id, requestId }, id) };
   }
 }

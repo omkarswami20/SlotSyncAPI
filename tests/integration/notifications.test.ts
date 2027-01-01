@@ -97,6 +97,11 @@ describe('failed notifications (admin)', () => {
     expect((await admin.post(url).expect(409)).body.error.code).toBe('NOT_FAILED');
     const unknown = '00000000-0000-4000-8000-000000000000';
     await admin.post(`/api/v1/admin/notifications/${unknown}/retry`).expect(404);
+
+    // Only the retry that was accepted is in the audit log.
+    const { body: log } = await admin.get('/api/v1/admin/audit-log?action=email.retried');
+    expect(log.total).toBe(1);
+    expect(log.entries[0]).toMatchObject({ targetId: failed.notifications[0].id, user: null });
   });
 });
 

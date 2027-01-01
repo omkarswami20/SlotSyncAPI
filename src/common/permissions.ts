@@ -23,6 +23,7 @@ export type Permission =
   | 'review:create'
   | 'notification:read_own'
   | 'notification:manage_failed'
+  | 'audit:read'
   | 'earnings:read'
   | 'earnings:read_own';
 
@@ -78,6 +79,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'users:suspend',
     'users:manage_roles',
     'notification:manage_failed',
+    'audit:read',
     'earnings:read',
   ],
 };

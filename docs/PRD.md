@@ -61,6 +61,7 @@ A consultant account without the customer role cannot book.
 | Cancelling | only the two parties, only before the start; a cancelled booking never comes back |
 | Rescheduling | only the two parties, only before the start, to a slot the server offers; same price; refused means unchanged |
 | Public profile | name, headline, bio and active services, open without a login so the link can be shared. Headline and bio start as the text of the approved application. Hidden for suspended consultants and those without an active service. Never an email address |
+| Audit log | approve, reject, suspend, unsuspend and email retry, with the admin, the person, the time and the request id. The entry is stored in the same transaction as the change. A retry happens in the other system, so its entry follows after it was accepted. An action that changed nothing has no entry. Nobody can change or delete entries: the API has no way, and triggers stop SQL |
 | Earnings | a consultant sees fees, platform part and own part of confirmed sessions that have ended, by month and by service, for one year. Month and year follow the start of the session in the consultant's time zone. Running and future sessions are shown apart. The CSV has one line per session, and text that looks like a formula gets an apostrophe in front |
 | Session details | the customer writes what they want to discuss (at most 1000 characters), the consultant sets a meeting link (https only). Only these two people see them, admins do not. Both can change until the session ends, also while it runs. No message is sent about a change |
 | Calendar file | each booking as an `.ics` file, for its two people only, with UTC times and no email address. A moved or cancelled booking stays the same calendar event with a higher number. It is a download: calendars do not follow changes by themselves |
@@ -85,12 +86,12 @@ A consultant account without the customer role cannot book.
 | Discovery | catalog, AI search, public profile, reviews, search with filters, favourites | skills and languages |
 | Messages | booking messages in the app and by email, reminders, retry of failed ones | calendar file, preferences |
 | Money | fee and commission recorded | payment, refund, payouts |
-| Admin | users, suspend, applications, earnings total | dashboard, booking list, audit log |
+| Admin | users, suspend, applications, earnings total, audit log | dashboard, booking list |
 | Platform | Swagger, health checks, CI, request IDs, rate limits, NestJS | hosting, shared rate limits, metrics |
 
 ## 6. APIs that exist today
 
-Base path `/api/v1`, except health. 55 documented endpoints.
+Base path `/api/v1`, except health. 56 documented endpoints.
 
 | Method and path | Who | Purpose |
 | :-- | :-- | :-- |
@@ -125,6 +126,7 @@ Base path `/api/v1`, except health. 55 documented endpoints.
 | `GET /bookings/{id}/slots`, `POST /bookings/{id}/reschedule` | the two parties | where it can move to; move it |
 | `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all` | logged in | my notifications |
 | `GET /admin/notifications/failed`, `POST /admin/notifications/{id}/retry` | admin | emails that failed |
+| `GET /admin/audit-log?action=&from=&to=&page=` | admin | what admins did |
 | `GET /bookings/platform-earnings` | admin | totals |
 | `GET /admin/users` | admin | users, in pages |
 | `POST /admin/users/{id}/suspend`, `.../unsuspend` | admin | block or unblock |
@@ -228,11 +230,12 @@ Razorpay in test mode.
 | :-- | :-- |
 | `GET /admin/stats` | users, bookings, income by period |
 | `GET /admin/bookings` | all bookings with filters |
-| `GET /admin/audit-log` | who changed what |
+| `GET /admin/audit-log` | done: who changed what. Pending: payout actions |
 | `POST /admin/consultant-applications/{id}/reject` with a `reason` | tell the applicant why |
 
-- [ ] Approve, reject, suspend, unsuspend and payout actions write an audit row in the same transaction.
-- [ ] Nobody can edit or delete audit rows through the API.
+- [x] Approve, reject, suspend and unsuspend write an audit row in the same transaction.
+- [x] Nobody can edit or delete audit rows through the API or with SQL `UPDATE` or `DELETE`.
+- [ ] Payout actions write an audit row too.
 
 ### M7. Run it for real (P1, can start after M0)
 - [ ] API on Render and database on Turso; `/health` and `/ready` answer.
@@ -246,7 +249,7 @@ Recurring bookings, coupons, waiting list, Google Calendar sync, WhatsApp messag
 ## 8. Data model
 
 **Today:** `users`, `user_roles`, `sessions`, `consultant_applications`, `consultant_profiles`, `services`,
-`availability_rules`, `availability_exceptions`, `availability_exception_hours`, `bookings`, `reviews`, `favourites`, `outbox`, `schema_migrations`.
+`availability_rules`, `availability_exceptions`, `availability_exception_hours`, `bookings`, `reviews`, `favourites`, `audit_log`, `outbox`, `schema_migrations`.
 
 **Planned additions**
 
@@ -256,7 +259,7 @@ Recurring bookings, coupons, waiting list, Google Calendar sync, WhatsApp messag
 | M2 | skills and languages; service description |
 | M4 | `account_tokens`; `users.email_verified_at` |
 | M5 | `payments`, `payouts`, `webhook_events` |
-| M6 | `audit_log`; rejection reason on applications |
+| M6 | rejection reason on applications |
 
 Migrations only go forward. A file that has been applied is never edited.
 

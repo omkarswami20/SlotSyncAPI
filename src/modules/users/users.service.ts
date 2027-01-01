@@ -22,10 +22,6 @@ export class UsersService {
     return this.users.updatePasswordHash(id, hash);
   }
 
-  setStatus(id: string, status: 'active' | 'suspended') {
-    return this.users.setStatus(id, status);
-  }
-
   countActiveAdmins() {
     return this.users.countActiveAdmins();
   }
