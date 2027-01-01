@@ -16,7 +16,7 @@ export async function openConsultant(ctx: TestContext, email: string, timezone =
   await consultant.agent.put('/api/v1/availability/mine').send({ timezone, rules }).expect(200);
   const res = await consultant.agent
     .post('/api/v1/services')
-    .send({ name: 'Career call', durationMinutes: 60 })
+    .send({ name: 'Career call', durationMinutes: 60, priceInr: 500 })
     .expect(201);
   return { ...consultant, serviceId: res.body.service.id as string };
 }

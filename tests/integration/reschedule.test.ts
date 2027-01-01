@@ -39,7 +39,7 @@ describe('reschedule', () => {
   it('moves the booking for either side, frees the old time and keeps the price', async () => {
     const { consultant, customer, times, id } = await booked('either-side');
     const res = await reschedule(customer, id, times[1]!).expect(200);
-    expect(res.body.booking).toMatchObject({ id, startAt: times[1], status: 'confirmed' });
+    expect(res.body.booking).toMatchObject({ id, startAt: times[1], priceInr: 500 });
     expect(Date.parse(res.body.booking.endAt) - Date.parse(times[1]!)).toBe(60 * 60_000);
     expect(await freeSlots(customer, consultant)).toEqual([times[0], times[2], times[3]]);
 

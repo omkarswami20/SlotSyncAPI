@@ -27,16 +27,16 @@ export class BookingOutbox {
   ) {}
 
   /**
-   * Runs `change` and saves its messages in one transaction: both are stored, or neither is.
+   * Runs `makeChange` and saves its messages in one transaction: both are stored, or neither is.
    * Nothing is sent here, so a booking never waits for the notification service.
    */
   async commit(
     correlationId: string,
-    change: (tx: Tx) => Promise<BookingChange>,
+    makeChange: (tx: Tx) => Promise<BookingChange>,
   ): Promise<BookingChange> {
-    const { done, saved } = await withTransaction(this.db, async (tx) => {
-      const done = await change(tx);
-      return { done, saved: await this.save(tx, done, correlationId) };
+    const { change, saved } = await withTransaction(this.db, async (tx) => {
+      const change = await makeChange(tx);
+      return { change, saved: await this.save(tx, change, correlationId) };
     });
     for (const { bookingId, kind, payload } of saved) {
       this.logger.info(
@@ -44,7 +44,7 @@ export class BookingOutbox {
         'Message saved',
       );
     }
-    return done;
+    return change;
   }
 
   private async save(tx: Tx, change: BookingChange, correlationId: string) {
