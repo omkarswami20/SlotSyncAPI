@@ -16,7 +16,7 @@ interface Stored {
   type: string;
   title: string;
   message: string;
-  status: 'scheduled' | 'queued' | 'sent' | 'failed' | 'cancelled';
+  status: 'scheduled' | 'queued' | 'sent' | 'failed' | 'cancelled' | 'skipped';
   sendAt: string | null;
   sentAt: string | null;
   readAt: string | null;
@@ -38,11 +38,19 @@ export interface ReceivedCall {
 
 /** Like the real service, it refuses fields it does not know. */
 const FIELDS = ['userRef', 'referenceId', 'type', 'recipient', 'title', 'message', 'sendAt'];
-const TYPES = ['booking.confirmed', 'booking.cancelled', 'booking.rescheduled', 'booking.reminder'];
+const TYPES = [
+  'booking.confirmed',
+  'booking.cancelled',
+  'booking.rescheduled',
+  'booking.reminder',
+  'waitlist.offer',
+];
 
 export class FakeService {
   readonly notifications: Stored[] = [];
   readonly calls: ReceivedCall[] = [];
+  /** People who do not want reminder emails. */
+  readonly noReminders = new Set<string>();
   /**
    * Decides per call to misbehave: answer with a status, 'cut' the connection, 'hang', or
    * 'lose-reply', which does the work and then cuts the connection.
@@ -125,6 +133,32 @@ export class FakeService {
       for (const n of unread) n.readAt = new Date().toISOString();
       return [200, { updated: unread.length }];
     }
+    if (path.startsWith('/preferences/')) {
+      const userRef = decodeURIComponent(id ?? '');
+      if (method === 'PUT') {
+        if (typeof body.reminderEmails !== 'boolean') return failure(400, 'VALIDATION_ERROR');
+        this.noReminders[body.reminderEmails ? 'delete' : 'add'](userRef);
+      }
+      return [200, { reminderEmails: !this.noReminders.has(userRef) }];
+    }
+    if (method === 'GET' && path === '/stats') {
+      const count = (status: string) =>
+        this.notifications.filter((n) => n.status === status).length;
+      return [
+        200,
+        {
+          from: query.get('from'),
+          to: query.get('to'),
+          sent: count('sent'),
+          failed: count('failed'),
+          skipped: count('skipped'),
+          retried: 0,
+          medianDeliverySeconds: count('sent') > 0 ? 0.1 : null,
+          waiting: 0,
+          oldestWaitingSeconds: null,
+        },
+      ];
+    }
     const found = this.notifications.find((n) => n.id === id);
     if (method === 'POST' && action === 'read') {
       if (!found || found.userRef !== body.userRef) return failure(404, 'NOT_FOUND');
@@ -194,9 +228,16 @@ export class FakeService {
     return [200, { cancelled: found.length }];
   }
 
+  /** As if the time of every planned reminder had come. */
+  runReminders(): void {
+    for (const n of this.notifications.filter((n) => n.status === 'scheduled')) {
+      n.status = this.noReminders.has(n.userRef) ? 'skipped' : 'sent';
+    }
+  }
+
   private inboxOf(userRef: unknown): Stored[] {
     return this.notifications.filter(
-      (n) => n.userRef === userRef && ['queued', 'sent', 'failed'].includes(n.status),
+      (n) => n.userRef === userRef && ['queued', 'sent', 'failed', 'skipped'].includes(n.status),
     );
   }
 }

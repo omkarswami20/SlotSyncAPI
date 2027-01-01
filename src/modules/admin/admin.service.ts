@@ -5,7 +5,7 @@ import { ConsultantsService } from '../consultants/consultants.service.ts';
 import { NotificationsService } from '../notifications/notifications.service.ts';
 import { UsersService } from '../users/users.service.ts';
 import { AdminRepository } from './admin.repository.ts';
-import type { ApplicationsQuery, FailedNotificationsQuery } from './admin.schemas.ts';
+import type { ApplicationsQuery, FailedNotificationsQuery, StatsQuery } from './admin.schemas.ts';
 
 const SUSPENDED_REASON = 'This consultant is no longer available on SlotSync.';
 
@@ -55,6 +55,10 @@ export class AdminService {
 
   listFailedNotifications(query: FailedNotificationsQuery, requestId: string) {
     return this.notifications.listFailed(query, requestId);
+  }
+
+  notificationStats(query: StatsQuery, requestId: string) {
+    return this.notifications.stats(query, requestId);
   }
 
   async retryNotification(actor: Actor, id: string) {

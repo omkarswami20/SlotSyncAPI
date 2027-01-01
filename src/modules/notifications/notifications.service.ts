@@ -1,16 +1,25 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Logger } from 'pino';
-import { AppError, conflict, notFound } from '../../common/errors.ts';
+import { CLOCK, type Clock } from '../../common/clock.ts';
+import { AppError, badRequest, conflict, notFound } from '../../common/errors.ts';
 import { LOGGER } from '../../logging/logger.ts';
 import { NotiflowClient, NotiflowError, type NotiflowNotification } from './notiflow.client.ts';
-import type { NotificationsQuery } from './notifications.schemas.ts';
+import type { NotificationsQuery, Preferences, StatsQuery } from './notifications.schemas.ts';
+
+const STATS_PERIOD_MS = 30 * 86_400_000;
+
+/** What a message is about: a booking, or an entry of a waitlist. */
+const subjectOf = ({ type, referenceId }: NotiflowNotification) =>
+  type === 'waitlist.offer'
+    ? { bookingId: null, waitlistId: referenceId }
+    : { bookingId: referenceId, waitlistId: null };
 
 const present = (n: NotiflowNotification) => ({
   id: n.id,
   type: n.type,
   title: n.title,
   message: n.message,
-  bookingId: n.referenceId,
+  ...subjectOf(n),
   readAt: n.readAt,
   createdAt: n.createdAt,
 });
@@ -27,6 +36,7 @@ const presentForAdmin = (n: NotiflowNotification) => ({
 export class NotificationsService {
   constructor(
     private readonly notiflow: NotiflowClient,
+    @Inject(CLOCK) private readonly now: Clock,
     @Inject(LOGGER) private readonly logger: Logger,
   ) {}
 
@@ -48,6 +58,26 @@ export class NotificationsService {
 
   markAllRead(userId: string, correlationId: string) {
     return this.ask(correlationId, () => this.notiflow.markAllRead(userId, correlationId));
+  }
+
+  getPreferences(userId: string, correlationId: string) {
+    return this.ask(correlationId, () => this.notiflow.getPreferences(userId, correlationId));
+  }
+
+  setPreferences(userId: string, preferences: Preferences, correlationId: string) {
+    return this.ask(correlationId, () =>
+      this.notiflow.setPreferences(userId, preferences, correlationId),
+    );
+  }
+
+  /** How well emails are delivered, in a period. */
+  async stats(query: StatsQuery, correlationId: string) {
+    const to = query.to ? Date.parse(query.to) : this.now();
+    const from = query.from ? Date.parse(query.from) : to - STATS_PERIOD_MS;
+    if (from >= to) throw badRequest('"from" must be before "to".');
+    return this.ask(correlationId, () =>
+      this.notiflow.stats(new Date(from).toISOString(), new Date(to).toISOString(), correlationId),
+    );
   }
 
   async listFailed({ page, limit }: NotificationsQuery, correlationId: string) {

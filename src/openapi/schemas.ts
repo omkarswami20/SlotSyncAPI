@@ -10,11 +10,23 @@ const notification = {
   id: { type: 'string', format: 'uuid' },
   type: {
     type: 'string',
-    enum: ['booking.confirmed', 'booking.cancelled', 'booking.rescheduled', 'booking.reminder'],
+    enum: [
+      'booking.confirmed',
+      'booking.cancelled',
+      'booking.rescheduled',
+      'booking.reminder',
+      'waitlist.offer',
+    ],
   },
   title: { type: 'string' },
   message: { type: 'string' },
-  bookingId: { type: 'string', format: 'uuid' },
+  bookingId: { type: 'string', format: 'uuid', nullable: true },
+  waitlistId: {
+    type: 'string',
+    format: 'uuid',
+    nullable: true,
+    description: 'For waitlist.offer, instead of a booking',
+  },
   readAt: { type: 'string', format: 'date-time', nullable: true },
   createdAt: { type: 'string', format: 'date-time' },
 };
@@ -373,12 +385,34 @@ export const schemas = {
       unread: { type: 'integer' },
     },
   },
+  NotificationPreferences: {
+    type: 'object',
+    required: ['reminderEmails'],
+    properties: { reminderEmails: { type: 'boolean', description: 'true until switched off' } },
+  },
+  NotificationStats: {
+    type: 'object',
+    properties: {
+      from: { type: 'string', format: 'date-time' },
+      to: { type: 'string', format: 'date-time' },
+      sent: { type: 'integer' },
+      failed: { type: 'integer' },
+      skipped: { type: 'integer', description: 'Reminders of people who switched them off' },
+      retried: { type: 'integer', description: 'How many needed more than one try' },
+      medianDeliverySeconds: { type: 'number', nullable: true },
+      waiting: { type: 'integer', description: 'Now, whatever the period' },
+      oldestWaitingSeconds: { type: 'number', nullable: true },
+    },
+  },
   NotificationsUpdated: { type: 'object', properties: { updated: { type: 'integer' } } },
   AdminNotification: {
     type: 'object',
     properties: {
       ...notification,
-      status: { type: 'string', enum: ['scheduled', 'queued', 'sent', 'failed', 'cancelled'] },
+      status: {
+        type: 'string',
+        enum: ['scheduled', 'queued', 'sent', 'failed', 'cancelled', 'skipped'],
+      },
       attempts: { type: 'integer' },
       lastError: { type: 'string', nullable: true },
     },

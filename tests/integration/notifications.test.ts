@@ -105,6 +105,61 @@ describe('failed notifications (admin)', () => {
   });
 });
 
+describe('reminder emails', () => {
+  const url = '/api/v1/notifications/preferences';
+
+  it('can be switched off by each person for themselves', async () => {
+    const { customer, consultant } = await customerWithTwo('quiet');
+    expect((await customer.get(url).expect(200)).body).toEqual({ reminderEmails: true });
+    const saved = await customer.put(url).send({ reminderEmails: false }).expect(200);
+    expect(saved.body).toEqual({ reminderEmails: false });
+    expect((await customer.get(url)).body).toEqual({ reminderEmails: false });
+    expect((await consultant.agent.get(url)).body).toEqual({ reminderEmails: true });
+
+    // The reminders are not mailed, and the inbox still shows them.
+    service.runReminders();
+    const inbox = await list(customer);
+    expect(inbox.total).toBe(4);
+    expect(inbox.notifications[0]).toMatchObject({ waitlistId: null });
+  });
+
+  it('need a yes or a no, a login and a working service', async () => {
+    const { agent } = await signedUpAgent(ctx, 'undecided@example.com');
+    for (const body of [{}, { reminderEmails: 'no' }, { reminderEmails: false, sms: true }]) {
+      await agent.put(url).send(body).expect(400);
+    }
+    await request(ctx.app).get(url).expect(401);
+    service.fault = () => 500;
+    expect((await agent.get(url).expect(503)).body.error).toMatchObject(UNAVAILABLE);
+    await agent.put(url).send({ reminderEmails: false }).expect(503);
+  });
+});
+
+describe('delivery statistics (admin)', () => {
+  const url = '/api/v1/admin/notifications/stats';
+
+  it('are about a period, by default the last 30 days', async () => {
+    await customerWithTwo('counted');
+    const { agent: admin } = await loggedInAdmin(ctx, 'stats-admin@example.com');
+    const { body } = await admin.get(url).expect(200);
+    expect(Date.parse(body.to) - Date.parse(body.from)).toBe(30 * 86_400_000);
+    expect(body.sent).toBeGreaterThan(0);
+    expect(body).toMatchObject({ waiting: 0, oldestWaitingSeconds: null });
+
+    // Another offset is fine for us; the service behind it gets UTC.
+    const from = encodeURIComponent('2027-01-01T05:30:00+05:30');
+    const day = await admin.get(`${url}?from=${from}&to=2027-01-02T00:00:00Z`).expect(200);
+    expect(day.body.from).toBe('2027-01-01T00:00:00.000Z');
+    await admin.get(`${url}?from=2027-01-02T00:00:00Z&to=2027-01-02T00:00:00Z`).expect(400);
+    await admin.get(`${url}?from=yesterday`).expect(400);
+  });
+
+  it('are not for other people', async () => {
+    const { agent } = await signedUpAgent(ctx, 'curious@example.com');
+    await agent.get(url).expect(403);
+  });
+});
+
 describe('when the service does not answer properly', () => {
   it('says so in our own words, whatever went wrong', async () => {
     const { agent } = await signedUpAgent(ctx, 'outage@example.com');

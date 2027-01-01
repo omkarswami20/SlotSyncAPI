@@ -11,7 +11,7 @@ const notificationSchema = z.object({
   type: z.string(),
   title: z.string(),
   message: z.string(),
-  status: z.enum(['scheduled', 'queued', 'sent', 'failed', 'cancelled']),
+  status: z.enum(['scheduled', 'queued', 'sent', 'failed', 'cancelled', 'skipped']),
   readAt: z.string().nullable(),
   attempts: z.number(),
   lastError: z.string().nullable(),
@@ -25,6 +25,18 @@ const pageSchema = z.object({
   total: z.number(),
 });
 const inboxSchema = pageSchema.extend({ unread: z.number() });
+const preferencesSchema = z.object({ reminderEmails: z.boolean() });
+const statsSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  sent: z.number(),
+  failed: z.number(),
+  skipped: z.number(),
+  retried: z.number(),
+  medianDeliverySeconds: z.number().nullable(),
+  waiting: z.number(),
+  oldestWaitingSeconds: z.number().nullable(),
+});
 const errorSchema = z.object({ error: z.object({ code: z.string() }) });
 
 export type NotiflowNotification = z.output<typeof notificationSchema>;
@@ -90,8 +102,22 @@ export class NotiflowClient {
     return this.call('POST', `/notifications/${id}/retry`, correlationId, oneSchema);
   }
 
+  getPreferences(userRef: string, correlationId: string) {
+    return this.call('GET', preferencesPath(userRef), correlationId, preferencesSchema);
+  }
+
+  setPreferences(userRef: string, preferences: { reminderEmails: boolean }, correlationId: string) {
+    const path = preferencesPath(userRef);
+    return this.call('PUT', path, correlationId, preferencesSchema, preferences);
+  }
+
+  stats(from: string, to: string, correlationId: string) {
+    const query = new URLSearchParams({ from, to });
+    return this.call('GET', `/stats?${query}`, correlationId, statsSchema);
+  }
+
   private async call<T>(
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PUT',
     path: string,
     correlationId: string,
     schema: z.ZodType<T>,
@@ -131,6 +157,8 @@ export class NotiflowClient {
     return reply.data;
   }
 }
+
+const preferencesPath = (userRef: string) => `/preferences/${encodeURIComponent(userRef)}`;
 
 function parseJson(text: string): unknown {
   try {

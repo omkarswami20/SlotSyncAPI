@@ -12,10 +12,12 @@ import {
   failedNotificationsQuery,
   idParam,
   listUsersQuery,
+  statsQuery,
   type ApplicationsQuery,
   type FailedNotificationsQuery,
   type IdParam,
   type ListUsersQuery,
+  type StatsQuery,
 } from './admin.schemas.ts';
 import { AdminService } from './admin.service.ts';
 
@@ -128,6 +130,24 @@ export class AdminController {
     @RequestId() requestId: string,
   ) {
     return this.admin.listFailedNotifications(query, requestId);
+  }
+
+  @Get('notifications/stats')
+  @RequirePermission('notification:manage_failed')
+  @RateLimit('notifications')
+  @ApiOperation({
+    summary: 'How well emails are delivered',
+    description:
+      '`sent`, `failed`, `skipped` and `retried` are about the period. `waiting` is what should have been sent by now and is not.',
+  })
+  @ApiZodQuery(statsQuery)
+  @ApiJson(200, 'NotificationStats', 'Numbers of the period')
+  @ApiErrors(400, 429, 503)
+  notificationStats(
+    @Query(new ZodValidationPipe(statsQuery)) query: StatsQuery,
+    @RequestId() requestId: string,
+  ) {
+    return this.admin.notificationStats(query, requestId);
   }
 
   @Post('notifications/:id/retry')
