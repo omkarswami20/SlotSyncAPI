@@ -1,6 +1,6 @@
 # Booking design
 
-One page on how scheduling works and why. The SQL is in `migrations/002`, `003`, `006`, `007` and `010`.
+One page on how scheduling works and why. The SQL is in `migrations/002`, `003`, `006`, `007`, `010`, `018`, `019` and `021`.
 
 ## Model
 
@@ -10,6 +10,8 @@ availability_rules   n ── 1  user      weekly rule: weekday + start/end minu
 availability_exceptions n ── 1 user    one date with its own hours, or none (blocked)
 services             n ── 1  user      name + duration (15-240 min, steps of 5), can be deactivated
 bookings             n ── 1  consultant, customer, service    UTC start/end, confirmed | cancelled
+waitlist_entries     n ── 1  customer, service    a day, waiting | offered | booked | expired | left | closed
+booking_keys         n ── 1  booking    the Idempotency-Key it was made with
 ```
 
 ## Time zone rules
@@ -38,6 +40,24 @@ Checking "is it free?" in application code and then inserting is a race: two req
 
 Tests: a race of two simultaneous requests ends with exactly one `201` and one `409`; a raw `INSERT` that bypasses the service is still rejected by the trigger. The same two tests exist for moving.
 
+## Waitlist
+
+Somebody who finds a day full can wait for it. When a time of that day becomes free, the first in line gets a message and 15 minutes to book it.
+
+1. **The hold is in the database.** The view `held_slots` lists offers that have not run out, by the clock of the database. Triggers refuse a new or a moved booking of anybody else there (`SLOT_TAKEN`), with the consultant's buffer. The slot list leaves the time out for everybody but the holder.
+2. **It ends by itself.** No job is needed for that; a test runs without one.
+3. **The other direction is guarded too:** a time can only be offered if it is free and not held, and if the person is free then.
+4. **Taking the offer is a normal booking.** A trigger marks the entry `booked`, whichever time of that day the person took, and that releases the hold.
+5. **First come, first served** per consultant. Somebody who is busy at that time is skipped and keeps their place. Somebody who lets an offer run out leaves the line, so one person cannot block a time again and again.
+6. **The job** (`waitlist.job.ts`) runs when a calendar changes, every few seconds for offers that ran out, and over the whole line at startup and every five minutes. Offer and message are saved in one transaction.
+7. An offer is only made for a time that can still be booked at the end of the 15 minutes (minimum notice).
+
+Between the moment a time becomes free and the offer there is a gap of some milliseconds in which a stranger may book it. That is allowed: the person in line has been promised nothing yet.
+
+## The same request twice
+
+`POST /bookings` takes an `Idempotency-Key`. See record 5 in `decisions.md`.
+
 ## Rules and decisions
 
 | Topic | Decision |
@@ -46,15 +66,16 @@ Tests: a race of two simultaneous requests ends with exactly one `201` and one `
 | Who cancels | the customer or the consultant of that booking, before it starts. Others get `404` |
 | Who reschedules | the customer or the consultant, before it starts, to a slot of `GET /bookings/{id}/slots`. Price and commission do not change. If both move it at once, the last one wins and both moves are announced |
 | Changing one day | existing bookings stay. The ones outside the new hours are found again on every read, not stored, so the list is right after a move, a cancellation, or a booking made in the same moment |
-| Deactivating a service | existing bookings stay and can still be moved; no new ones |
-| Suspending a consultant | their future sessions are cancelled in the same batch, with a reason the customer sees, and both people get a message. Unsuspending does not restore them |
+| Editing a service | a booked session keeps its length and fee and shows the new name. Somebody who still sees the old fee gets `409 PRICE_CHANGED`. An open offer of another length is made again |
+| Deactivating a service | existing bookings stay and can still be moved; no new ones, and its waitlist closes |
+| Suspending somebody | their future sessions, given and booked, are cancelled in the same batch, with a reason the other person sees, and both people get a message. Unsuspending does not restore them |
 | Which slots are shown | only times when both the consultant and the viewer are free |
 | Customer double booking | prevented by a second trigger (`migrations/003_customer_overlap.sql`), `409 CUSTOMER_BUSY` |
-| Messages | booked, moved, cancelled: both people. Reminder: both, one hour before, only if that is still in the future. Times are in the consultant's zone with the zone written out, because customers have no stored zone |
+| Messages | booked, moved, cancelled: both people. Reminder: both, one hour before, only if that is still in the future. Times are in the zone of the reader, written out: their own, or the consultant's while theirs is not known. A cancellation says who cancelled |
 | Buffer | belongs to the consultant who gives the session. A consultant who attends somebody else's session next to their own chose that, so it is allowed |
 | Not built | payments, recurring bookings |
 
 ## API
 
 `GET /services/catalog`, `GET|POST /services`, `DELETE /services/{id}`, `GET|PUT /availability/mine`,
-`GET /bookings/slots`, `POST /bookings`, `GET /bookings`, `GET /bookings/{id}/slots`, `POST /bookings/{id}/reschedule`, `POST /bookings/{id}/cancel`. See `/docs`.
+`GET /bookings/slots`, `POST /bookings`, `GET /bookings`, `GET /bookings/{id}/slots`, `POST /bookings/{id}/reschedule`, `POST /bookings/{id}/cancel`, `GET|POST /waitlist`, `DELETE /waitlist/{id}`. See `/docs`.

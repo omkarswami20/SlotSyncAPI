@@ -1,6 +1,6 @@
 # SlotsyncApi: architecture and design decisions
 
-Scope: what is **built today** (accounts, sessions, RBAC, consultant applications, admin, services, availability, bookings, notifications, docs, tests). Booking rules are in `booking-design.md`.
+Scope: what is **built today** (accounts, sessions, RBAC, consultant applications, admin, services, availability, bookings, waitlist, live updates, notifications, metrics, docs, tests). Booking rules are in `booking-design.md`, the reasons for the larger choices in `decisions.md`.
 
 ## 1. System overview
 
@@ -27,7 +27,7 @@ controller (HTTP only: validate, call service, shape response)
 ```
 
 - **One Nest module per feature** in `src/modules/<name>/`. Classes get what they need through the constructor. A module exports only its service, so another feature cannot inject its repository.
-- **Core modules** are global: `ConfigModule` (validated env, token `ENV`), `LoggingModule` (pino, token `LOGGER`), `DatabaseModule` (libSQL client, token `DB`; runs the migrations before anyone gets the client, closes it at shutdown).
+- **Core modules** are global: `ConfigModule` (validated env, token `ENV`), `LoggingModule` (pino, token `LOGGER`), `DatabaseModule` (libSQL client, token `DB`; runs the migrations before anyone gets the client, closes it at shutdown), `EventsModule` (`AppEvents`: what changed, inside this process), `MetricsModule` (counters for `/metrics`).
 - `app.module.ts` lists the features once and mounts them under `/api/v1` with `RouterModule`. Health stays at the root.
 - Services throw `AppError` and know nothing about HTTP requests or responses.
 - NestJS runs on Express 5 (`@nestjs/platform-express`). There is no ORM.
@@ -58,7 +58,8 @@ src/
   common/                  errors, types, time zones, permission table, rate limiters,
                            decorators/ guards/ filters/ pipes/ middleware/
   config/ db/ logging/     env, libSQL client + transactions + migrations, pino
-  modules/                 users, auth, consultants (applications), directory (public profiles), reviews, earnings, audit, services, availability, bookings, notifications, admin, ai, health
+  modules/                 users, auth, consultants (applications), directory (public profiles), reviews, earnings, audit, services, availability, bookings, waitlist, live, notifications, admin, ai, health
+  events/ metrics/         what changed (in memory), numbers for monitoring
   openapi/                 documentation decorators, response schemas, Swagger UI
   scripts/                 migrate, seed:admin
 ```
@@ -67,8 +68,8 @@ src/
 
 - **Zod with a small own pipe**, not class-validator: one schema gives validation, the TypeScript type and the OpenAPI schema.
 - **express-rate-limit inside a guard**, not `@nestjs/throttler`: only failed logins may count, and the throttler counts a request before it is handled.
-- **`setInterval` in `SessionPruneJob`**, not `@nestjs/schedule`: one hourly job does not need a scheduler.
-- **`PrivatePathsModule`**: Nest runs guards only on routes that exist, so this catch-all keeps answering 401 to anonymous callers on unknown paths under `/admin`, `/ai`, `/availability`, `/bookings`, `/notifications` and `/services`.
+- **`RepeatingJob`**, not `@nestjs/schedule`: a small base class for the five jobs (sessions, booking keys, outbox, old messages, waitlist). Rounds never overlap, a failed round is logged and tried again, and shutdown waits for the round that runs. What a job has to do is always in a table, so a restart loses nothing.
+- **`PrivatePathsModule`**: Nest runs guards only on routes that exist, so this catch-all keeps answering 401 to anonymous callers on unknown paths under `/admin`, `/ai`, `/availability`, `/bookings`, `/notifications`, `/services`, `/live` and `/waitlist`.
 - **Build tools**: constructor injection needs decorator metadata. `tsc` (build, `npm run dev` through the Nest CLI) and Vitest emit it; `tsx` does not, so it only runs the scripts, which use no injection.
 
 ## 3. Data model (`migrations/`)
@@ -88,7 +89,10 @@ src/
 | `audit_log` | what admins did. Triggers stop `UPDATE`, `DELETE` and `INSERT OR REPLACE` |
 | `favourites` | consultants a customer saved; the pair is the primary key |
 | `reviews` | stars and text, one per booking: the booking id is the primary key, so two reviews cannot race |
-| `outbox` | messages about bookings: what to send, its fixed key, pending / delivered / dead |
+| `outbox` | messages about bookings and waitlist offers: what to send, its fixed key, pending / delivered / dead. Delivered rows are deleted after 30 days |
+| `booking_keys` | idempotency keys of bookings, for 24 hours |
+| `waitlist_entries` | who waits for which day, and the time that is held for them |
+| `held_slots` (view) | offers that have not run out. The one definition of a hold, used by the triggers and by the slot list |
 
 SQLite `STRICT` tables, foreign keys on, plain `.sql` migrations applied in order and recorded in a migrations table.
 
@@ -120,9 +124,11 @@ GET /notifications -> NotificationsService -> NotiflowClient -> our own shape
 | File in `modules/notifications/` | One job |
 | :-- | :-- |
 | `booking-messages.ts` | which messages a change needs, and their text (pure function) |
-| `booking-outbox.service.ts` | runs a booking change and saves its messages in one transaction |
+| `message-outbox.service.ts` | runs any change and saves its messages in one transaction |
+| `booking-outbox.service.ts` | the same for bookings: picks the messages, and tells open pages |
 | `outbox.repository.ts` | SQL for the `outbox` table |
 | `outbox-dispatcher.job.ts` | delivers, retries, gives up |
+| `outbox-prune.job.ts`, `outbox-metrics.ts` | deletes old delivered rows; counts waiting and dead ones |
 | `notiflow.client.ts` | HTTP calls: 3 second limit, replies checked with Zod |
 | `notifications.service.ts`, `.controller.ts` | our own API on top of it |
 
@@ -133,6 +139,20 @@ GET /notifications -> NotificationsService -> NotiflowClient -> our own shape
 - **No duplicates:** the idempotency key is stored with the row, so a repeated request is recognised by NotiFlow. An email can still arrive twice if NotiFlow itself stops at the wrong moment (at least once delivery).
 - **Following one booking:** the request ID of the booking request is saved in the row and sent as `X-Correlation-Id`, so both services log the same `correlationId`.
 - **The browser never sees NotiFlow.** Its address, key, name and errors stay in this backend. It could be replaced without changing the web app.
+
+## 5b. Live updates
+
+```text
+a change is committed -> AppEvents.publish({ name: 'slots', consultantId })
+  -> LiveStreams: every open page that shows it gets `event: slots`   -> the page loads the slots again
+  -> WaitlistJob: does somebody wait for that?                         -> offer + message in one transaction
+```
+
+- **Published after the commit**, so a page never loads the old state.
+- **Who hears what:** events about a person go to that person's pages. A page may also watch one consultant, and hears only that their free times changed. Watching somebody who is not a listed consultant answers `404`, so the stream does not show when a customer books.
+- **A stream belongs to a login session.** It is checked when the stream opens, when a session of that person ends (logout, password change, suspension), and at every heartbeat, which also finds sessions that ran out.
+- **Clean-up:** a closed connection is forgotten at once, a reader that stopped reading is cut at the next heartbeat, and a shutdown sends `end` to everybody before the HTTP server closes.
+- **If it does not work** (a proxy that buffers, too many tabs), the pages still have their slow polling.
 
 ## 6. Browser security model
 
@@ -147,14 +167,15 @@ GET /notifications -> NotificationsService -> NotiflowClient -> our own shape
 - `X-Request-Id` on every response (exposed via CORS) and in every log line, so a user report can be traced.
 - Logs: one line per request, e.g. `POST /api/v1/auth/login 401 96ms`; level `warn` for 4xx, `error` for 5xx; no headers or cookies logged; `/health` and Swagger assets skipped.
 - `GET /health` (liveness) and `GET /ready` (checks the database).
+- `GET /metrics` (Prometheus text, needs `METRICS_TOKEN`): duration by route, errors by code (`SLOT_TAKEN` counts booking conflicts), messages waiting, age of the oldest, messages given up, open live streams, memory. Labels are route patterns and codes, never an id or an address. Worth an alert: the oldest waiting message is older than five minutes, or a message was given up.
 
 ## 8. API documentation
 
-OpenAPI 3.0.3, built by `@nestjs/swagger` from decorators next to each route. Request bodies and queries come from the same Zod schemas that validate them. Served as Swagger UI at `/docs` and JSON at `/openapi.json`. A test validates the spec and compares its routes with the expected list.
+OpenAPI 3.0.3, built by `@nestjs/swagger` from decorators next to each route. Request bodies and queries come from the same Zod schemas that validate them. Served as Swagger UI at `/docs` and JSON at `/openapi.json`. A test validates the spec and compares its routes with the expected list. Another one requests every documented JSON reply once and compares it field by field.
 
 ## 9. Testing
 
-Unit and integration tests (Vitest + Supertest) against a real SQLite file: signup/login/logout, session behaviour, RBAC matrix, suspension revoking sessions, CORS preflight and rejection, docs, error format. CI runs typecheck, lint and tests.
+Unit and integration tests (Vitest + Supertest) against a real SQLite file: signup/login/logout, session behaviour, RBAC matrix, suspension revoking sessions, CORS preflight and rejection, docs, error format, races (booking, moving, waitlist), and migrations on a database with data. One test explains the SQL of the hot paths and allows no full table scan, one looks for import cycles. CI runs typecheck, lint, format check, tests and build.
 
 ## 10. Deployment
 

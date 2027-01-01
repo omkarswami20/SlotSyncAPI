@@ -13,7 +13,7 @@ Free-tier facts change. Re-check provider pages before relying on them.
 
 ## Security decisions worth knowing
 - Signup reveals whether an email is already registered (`EMAIL_TAKEN`). This is a deliberate usability tradeoff; login itself gives the same generic error for unknown email and wrong password.
-- No email verification and no password reset yet, because only messages about bookings are emailed. Do not treat accounts as verified.
+- No email verification and no password reset yet, because only messages about bookings and the waitlist are emailed. Do not treat accounts as verified.
 - CSRF protection is `SameSite` cookies plus an `Origin` check on `/api` writes. There is no CSRF token.
   - With the default `COOKIE_SAMESITE=lax`, cross-site requests do not carry the cookie at all.
   - With `COOKIE_SAMESITE=none` (frontend on another site) the cookie is sent cross-site, so the `Origin` check is the only defence. In that mode a write that carries a cookie **must** also send an `Origin` header, and it must be allow-listed. Browsers always do this; scripts using a copied cookie without `Origin` are refused.
@@ -30,7 +30,7 @@ Free-tier facts change. Re-check provider pages before relying on them.
 ## Operations
 - Migrations are **forward only**: there is no rollback. To undo a change, write a new migration. Test migrations on a copy of the data (or a Turso branch) before production.
 - Expired sessions are pruned at startup and then hourly by a background job inside the web process. With several instances every instance runs it, which is harmless but redundant.
-- No metrics endpoint yet; the request log (one line per request, with request id) is the only signal.
+- `/metrics` has the numbers of one process since its start. Nothing collects them or sends an alert yet.
 - `deploy/Dockerfile` builds and starts locally (`/health` and `/ready` answer). It has not been run on a hosting provider.
 
 ## AI search
@@ -39,19 +39,28 @@ Free-tier facts change. Re-check provider pages before relying on them.
 
 ## Scheduling limits
 - No payments or recurring bookings.
+- A booking shows the present name of its service, not the one it had when it was booked.
 - Slot lists are computed on request (at most 31 days). That is cheap for one consultant but is not cached.
+
+## Live updates and waitlist
+- Events live in the memory of one process. With several instances a page would miss the changes made on the others; Redis pub/sub is the fix. The waitlist would still be correct (the hold is in the database), only slower: every instance looks at the whole line every five minutes.
+- At most 500 open streams per process and 4 per person. Only tried on a laptop, not behind Render's or Vercel's proxy. If a proxy cuts or buffers the stream, pages fall back to polling.
+- A planned reminder that becomes due is not announced on the stream, because another service plans it.
+- If the consultant blocks the day while a time is held, the offer stays visible until it runs out, but booking it answers `422 INVALID_SLOT`.
+- Nobody gets a message when their waiting ends because the service or the consultant is gone. The page shows `closed`.
+- Nobody gets a message when their application is approved or rejected: the message contract has no type for it. The page updates itself, and shows the reason.
 
 ## Notifications
 - One server instance only. Two dispatchers would not create duplicates (the key is the same), but they could break the order within a booking.
-- A `dead` outbox row is visible in the log (`outbox.dead`) and in the table, not in the admin page. The admin page lists emails that NotiFlow could not deliver. With a wrong service key messages wait (`outbox.retry` with `401` in the log) and go out once the key is corrected.
-- Delivered rows are never deleted. They hold names, email addresses and message text.
-- Messages use the name, time zone and email from the moment of the change. A later change of the consultant's time zone does not rewrite a planned reminder.
+- A `dead` outbox row is visible in the log (`outbox.dead`), in `/metrics` and in the table, not in the admin page. The admin page lists emails that NotiFlow could not deliver. With a wrong service key messages wait (`outbox.retry` with `401` in the log) and go out once the key is corrected.
+- Delivered rows hold names, email addresses and message text for 30 days. Rows that were given up stay until somebody deletes them.
+- Messages use the name, time zone and email from the moment of the change. A later change of a time zone does not rewrite a planned reminder.
 - Changes made while the feature is off get no messages later.
 - On a host that sleeps, messages wait until the next request wakes the server. Planned reminders are kept by NotiFlow, so they depend on its host instead.
 - The number on the bell is at most about 30 seconds old.
 
 ## Needed before real production use
 - Email verification and password reset.
-- Shared rate limiting (Redis), structured log shipping, metrics and alerts.
+- Shared rate limiting (Redis), structured log shipping, collecting the metrics, alerts.
 - Automated backups and a tested restore, separate staging and production databases.
 - Browser tests in CI. They exist in the web repository and run locally.

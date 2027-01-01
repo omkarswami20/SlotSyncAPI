@@ -28,7 +28,11 @@ Consultant ─► apply ─► admin approves ─► set time zone + weekly hour
 - **Notifications**: both people get a message (in the app and by email) when a session is booked, moved or cancelled, and a reminder one hour before. Messages are saved in the same transaction as the booking and delivered in the background by a separate service, NotiFlow, so booking works while it is down. See `docs/architecture.md`, section 5a.
 - **Feature modules**: one Nest module per feature. Layering (controller -> service -> repository) is enforced by lint rules, and modules export only their service.
 - **Secure by default**: a global guard asks for a login on every route that is not marked `@Public()`.
-- **Background housekeeping**: expired sessions are pruned at startup and hourly.
+- **Waitlist**: wait for a full day; a time that becomes free is held for the first in line for 15 minutes, by the database.
+- **Live updates** over Server-Sent Events: an open page hears when something it shows has changed.
+- **Repeating a booking is safe**: with an `Idempotency-Key` the same click books once.
+- **Monitoring**: `GET /metrics` in the Prometheus format, behind a token.
+- **Background housekeeping**: expired sessions, used booking keys and delivered messages are deleted hourly.
 - **Automated tests** (Vitest + Supertest): unit tests for the time zone and slot logic, the module wiring and the session prune job, plus integration tests for auth, RBAC, CORS, docs and the whole booking flow including the race.
 - **Readable logs**: one line per request in development (`POST /api/v1/auth/login 401 96ms`), JSON lines with `service`, `event` and `correlationId` elsewhere (or with `LOG_FORMAT=json`), and the startup log prints the docs, health and CORS settings (never secrets).
 
@@ -40,7 +44,7 @@ Consultant ─► apply ─► admin approves ─► set time zone + weekly hour
 - **Approval in one transaction.** Marking the application approved and granting the role either both happen or neither does.
 - **CSRF defence in layers.** `SameSite` cookie, `Origin` check on writes, JSON-only bodies and a CORS allow-list.
 
-More detail in `docs/architecture.md`, `docs/booking-design.md` and `docs/limitations.md`.
+More detail in `docs/architecture.md`, `docs/booking-design.md`, `docs/decisions.md` and `docs/limitations.md`.
 
 ## AI search
 
@@ -63,14 +67,16 @@ To try it without NotiFlow, run `node tests/fake-service/start.ts 4195` and use 
 
 ## Load test
 
-`npm run build`, start the server on an empty local database, then `node tests/load/booking-load.ts` with `ADMIN_EMAIL` and `ADMIN_PASSWORD` set. Measured on 2027-01-02, one run, client and server on the same laptop (Intel i5-10300H, 8 GB RAM with 2 GB free, Windows 11, Node 24, local SQLite file), 10 requests at a time:
+`npm run build`, start the server on an empty local database, then `node tests/load/booking-load.ts` with `ADMIN_EMAIL` and `ADMIN_PASSWORD` set. Measured on 2027-01-02, client and server on the same laptop (Intel i5-10300H, 8 GB RAM with 2.4 GB free, Windows 11, Node 24, local SQLite file), 10 requests at a time. "Before" is the version without live updates, waitlist and booking keys; both were run twice, in turns:
 
-| Requests                                           | Per second |    p50 |    p95 |    p99 |
-| :------------------------------------------------- | ---------: | -----: | -----: | -----: |
-| 2000 x list 7 days of slots, empty calendar        |        220 |  44 ms |  52 ms |  62 ms |
-| 1000 x book different slots (with 4 messages each) |         85 | 117 ms | 128 ms | 132 ms |
-| 50 x book the same slot: one `201`, 49 `409`       |        246 |  38 ms |  49 ms |  55 ms |
-| 2000 x list 7 days of slots, full calendar         |        192 |  52 ms |  61 ms |  74 ms |
+| Requests                                           | Before, per second | Now, per second | Now, p50 | Now, p95 |
+| :------------------------------------------------- | -----------------: | --------------: | -------: | -------: |
+| 2000 x list 7 days of slots, empty calendar        |           147, 186 |        192, 195 |    49 ms |    63 ms |
+| 1000 x book different slots (with 4 messages each) |             72, 73 |          72, 71 |   138 ms |   154 ms |
+| 50 x book the same slot: one `201`, 49 `409`       |           208, 203 |        149, 192 |    47 ms |    59 ms |
+| 2000 x list 7 days of slots, full calendar         |           145, 145 |        156, 152 |    63 ms |    86 ms |
+
+With 200 live streams open that all watch this consultant, booking runs at about 55 per second, and every stream gets every event.
 
 These numbers say nothing about a hosted server or about Turso.
 
@@ -80,7 +86,7 @@ A consultant sets a fee in rupees per service. Each booking stores the fee and t
 
 ## Not built yet
 
-Payments, email verification, password reset, recurring bookings, Redis-backed rate limiting, metrics. See `docs/PRD.md` for the full list and order, and `docs/limitations.md`.
+Payments, email verification, password reset, recurring bookings, Redis-backed rate limiting. See `docs/PRD.md` for the full list and order, and `docs/limitations.md`.
 
 ## Quick start
 
@@ -132,6 +138,7 @@ Interactive docs with request examples: `/docs` (Swagger UI) and `/openapi.json`
 | GET                | `/consultants/me/earnings?year=` and `/consultants/me/earnings.csv?year=`                     | consultant           |
 | GET                | `/services/catalog`                                                                           | customer, consultant |
 | GET / POST         | `/services/mine`, `/services`                                                                 | consultant           |
+| PATCH              | `/services/:id` (name, length, fee)                                                           | consultant           |
 | DELETE             | `/services/:id` (deactivate)                                                                  | consultant           |
 | GET / PUT          | `/availability/mine`                                                                          | consultant           |
 | GET / PUT          | `/availability/settings` (buffer, minimum notice)                                             | consultant           |
@@ -143,6 +150,12 @@ Interactive docs with request examples: `/docs` (Swagger UI) and `/openapi.json`
 | POST               | `/bookings/:id/cancel`                                                                        | the two parties      |
 | GET                | `/bookings/:id/slots?from=&to=` (where it can move to)                                        | the two parties      |
 | POST               | `/bookings/:id/reschedule`                                                                    | the two parties      |
+| GET / POST         | `/waitlist` (wait for a full day)                                                             | customer, consultant |
+| DELETE             | `/waitlist/:id`                                                                               | customer, consultant |
+| GET                | `/live?consultantId=` (Server-Sent Events)                                                    | logged in            |
+| GET                | `/ai/status`                                                                                  | customer, consultant |
+| GET / PUT          | `/notifications/preferences` (reminder emails)                                                | logged in (own)      |
+| GET                | `/admin/notifications/stats?from=&to=`                                                        | admin                |
 | GET                | `/notifications?page=&limit=`                                                                 | logged in (own)      |
 | POST               | `/notifications/:id/read`, `/notifications/read-all`                                          | logged in (own)      |
 | GET                | `/admin/audit-log?action=&from=&to=&page=&limit=`                                             | admin                |
@@ -153,20 +166,20 @@ Interactive docs with request examples: `/docs` (Swagger UI) and `/openapi.json`
 | GET                | `/admin/consultant-applications?status=`                                                      | admin                |
 | POST               | `/admin/consultant-applications/:id/approve`, `/reject`                                       | admin                |
 
-| Status | Codes                                                                                                                                                                                                                                                                            | Meaning                                                                             |
-| :----- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------- |
-| `400`  | `VALIDATION_ERROR` (with `details`), `INVALID_JSON`, `BAD_REQUEST`, `WRONG_PASSWORD`                                                                                                                                                                                             | the request is wrong                                                                |
-| `401`  | `UNAUTHENTICATED`, `INVALID_CREDENTIALS`                                                                                                                                                                                                                                         | not logged in, session ended, or wrong email or password                            |
-| `403`  | `FORBIDDEN`, `ACCOUNT_SUSPENDED`                                                                                                                                                                                                                                                 | logged in but not allowed                                                           |
-| `404`  | `NOT_FOUND`                                                                                                                                                                                                                                                                      | unknown, or not yours                                                               |
-| `409`  | `ACCOUNT_CHANGED`, `EMAIL_TAKEN`, `APPLICATION_PENDING`, `ALREADY_REVIEWED`, `TOO_MANY_SERVICES`, `RULE_OVERLAP`, `SCHEDULE_NOT_SET`, `SLOT_TAKEN`, `CUSTOMER_BUSY`, `CANNOT_BOOK_SELF`, `ALREADY_CANCELLED`, `CANNOT_SUSPEND_SELF`, `LAST_ADMIN`, `NOT_FAILED`, `NOT_COMPLETED` | valid, but conflicts with the current state                                         |
-| `413`  | `PAYLOAD_TOO_LARGE`                                                                                                                                                                                                                                                              | body over 100 kB                                                                    |
-| `415`  | `UNSUPPORTED_MEDIA_TYPE`                                                                                                                                                                                                                                                         | the body is not JSON                                                                |
-| `422`  | `INVALID_SLOT`, `TOO_SOON`, `TOO_FAR_AHEAD`                                                                                                                                                                                                                                      | not a slot the server offers, within the minimum notice, or more than 90 days ahead |
-| `429`  | `RATE_LIMITED`                                                                                                                                                                                                                                                                   | wait for the seconds in `Retry-After`                                               |
-| `500`  | `INTERNAL_ERROR`                                                                                                                                                                                                                                                                 | a bug: the log line has the same `requestId`                                        |
-| `502`  | `AI_UNAVAILABLE`                                                                                                                                                                                                                                                                 | the AI provider failed                                                              |
-| `503`  | `SERVICE_UNAVAILABLE`, `NOTIFICATIONS_UNAVAILABLE`, `AI_NOT_CONFIGURED`                                                                                                                                                                                                          | the database is busy or unreachable (try again), or that one feature is off or away |
+| Status | Codes                                                                                                                                                                                                                                                                                                                                                                                 | Meaning                                                                                                  |
+| :----- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------- |
+| `400`  | `VALIDATION_ERROR` (with `details`), `INVALID_JSON`, `BAD_REQUEST`, `WRONG_PASSWORD`                                                                                                                                                                                                                                                                                                  | the request is wrong                                                                                     |
+| `401`  | `UNAUTHENTICATED`, `INVALID_CREDENTIALS`                                                                                                                                                                                                                                                                                                                                              | not logged in, session ended, or wrong email or password                                                 |
+| `403`  | `FORBIDDEN`, `ACCOUNT_SUSPENDED`                                                                                                                                                                                                                                                                                                                                                      | logged in but not allowed                                                                                |
+| `404`  | `NOT_FOUND`                                                                                                                                                                                                                                                                                                                                                                           | unknown, or not yours                                                                                    |
+| `409`  | `ACCOUNT_CHANGED`, `EMAIL_TAKEN`, `APPLICATION_PENDING`, `ALREADY_REVIEWED`, `TOO_MANY_SERVICES`, `RULE_OVERLAP`, `SCHEDULE_NOT_SET`, `SLOT_TAKEN`, `CUSTOMER_BUSY`, `CANNOT_BOOK_SELF`, `ALREADY_CANCELLED`, `CANNOT_SUSPEND_SELF`, `LAST_ADMIN`, `NOT_FAILED`, `NOT_COMPLETED`, `PRICE_CHANGED`, `IDEMPOTENCY_CONFLICT`, `SLOTS_AVAILABLE`, `ALREADY_WAITING`, `TOO_MANY_WAITLISTS` | valid, but conflicts with the current state                                                              |
+| `413`  | `PAYLOAD_TOO_LARGE`                                                                                                                                                                                                                                                                                                                                                                   | body over 100 kB                                                                                         |
+| `415`  | `UNSUPPORTED_MEDIA_TYPE`                                                                                                                                                                                                                                                                                                                                                              | the body is not JSON                                                                                     |
+| `422`  | `INVALID_SLOT`, `TOO_SOON`, `TOO_FAR_AHEAD`, `DAY_NOT_BOOKABLE`                                                                                                                                                                                                                                                                                                                       | not a slot the server offers, within the minimum notice, more than 90 days ahead, or a day without hours |
+| `429`  | `RATE_LIMITED`                                                                                                                                                                                                                                                                                                                                                                        | wait for the seconds in `Retry-After`                                                                    |
+| `500`  | `INTERNAL_ERROR`                                                                                                                                                                                                                                                                                                                                                                      | a bug: the log line has the same `requestId`                                                             |
+| `502`  | `AI_UNAVAILABLE`                                                                                                                                                                                                                                                                                                                                                                      | the AI provider failed                                                                                   |
+| `503`  | `SERVICE_UNAVAILABLE`, `NOTIFICATIONS_UNAVAILABLE`, `AI_NOT_CONFIGURED`                                                                                                                                                                                                                                                                                                               | the database is busy or unreachable (try again), or that one feature is off or away                      |
 
 The list lives in `src/common/errors.ts`; a code always has the same status.
 
@@ -229,7 +242,8 @@ src/
   common/                errors, time zone helpers, permission table, decorators, guards, filter, Zod pipe
   config/ db/ logging/   env validation, libSQL client and migrations, pino; each with its Nest module
   modules/<name>/        <name>.module, .controller, .service, .repository, .schemas
-                         users, auth, consultants, directory, reviews, earnings, audit, services, availability, bookings, notifications, admin, ai, health
+                         users, auth, consultants, directory, reviews, earnings, audit, services, availability, bookings, waitlist, live, notifications, admin, ai, health
+  events/ metrics/       what changed (in memory), numbers for monitoring
   openapi/               documentation decorators, response schemas, Swagger UI
   scripts/               migrate, seed:admin
 migrations/              plain .sql files, applied in order and recorded
@@ -237,7 +251,7 @@ tests/unit/              time zones, slot generation, rate limits, module wiring
 tests/integration/       API tests
 tests/fake-service/      a stand-in for the notification service, also used by the web app's browser tests
 tests/load/              a small load test for a local server
-docs/                    PRD, architecture, booking design, limitations
+docs/                    PRD, architecture, booking design, decisions, limitations
 ```
 
 ## Adding a feature module
