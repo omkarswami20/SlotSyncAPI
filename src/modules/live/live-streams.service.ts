@@ -110,7 +110,7 @@ export class LiveStreams implements OnModuleInit, OnModuleDestroy {
   /** Keeps proxies from closing quiet connections, and finds the ones that are dead. */
   private beat(): void {
     for (const { res } of this.streams) {
-      // Nothing was read since the last beat although the buffer is full: give the memory back.
+      // The reader is far behind: give the memory back. A browser that is alive connects again.
       if (res.writableNeedDrain) res.destroy();
       else res.write(': ping\n\n');
     }
