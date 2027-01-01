@@ -1,6 +1,8 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Res } from '@nestjs/common';
+import { ApiHeader, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.ts';
+import { IdempotencyKey } from '../../common/decorators/idempotency-key.decorator.ts';
 import { RequestId } from '../../common/decorators/request-id.decorator.ts';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator.ts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.ts';
@@ -15,6 +17,7 @@ import {
 import {
   bookingIdParam,
   createBookingSchema,
+  idempotencyKey,
   listBookingsQuery,
   rescheduleSchema,
   rescheduleSlotsQuery,
@@ -26,13 +29,17 @@ import {
   type RescheduleSlotsQuery,
   type SlotsQuery,
 } from './bookings.schemas.ts';
+import { BookOnceService } from './book-once.service.ts';
 import { presentBooking, presentSlots } from './bookings.presenter.ts';
 import { BookingsService, type Booking } from './bookings.service.ts';
 
 @ApiTags('Bookings')
 @Controller('bookings')
 export class BookingsController {
-  constructor(private readonly bookings: BookingsService) {}
+  constructor(
+    private readonly bookings: BookingsService,
+    private readonly bookOnce: BookOnceService,
+  ) {}
 
   @Get('slots')
   @RequirePermission('catalog:read')
@@ -64,7 +71,13 @@ export class BookingsController {
   @ApiOperation({
     summary: 'Book a slot',
     description:
-      "`startAt` must be a slot from `/bookings/slots`. `409 SLOT_TAKEN` if someone else got it first, `409 CUSTOMER_BUSY` if you already have a session that overlaps it (on either side), `409 CANNOT_BOOK_SELF` for your own service, `422 INVALID_SLOT` if it was never a slot, `422 TOO_SOON` within the consultant's minimum notice, `422 TOO_FAR_AHEAD` beyond 90 days.",
+      "`startAt` must be a slot from `/bookings/slots`. `409 SLOT_TAKEN` if someone else got it first, `409 CUSTOMER_BUSY` if you already have a session that overlaps it (on either side), `409 CANNOT_BOOK_SELF` for your own service, `409 PRICE_CHANGED` if `priceInr` is not the fee any more, `422 INVALID_SLOT` if it was never a slot, `422 TOO_SOON` within the consultant's minimum notice, `422 TOO_FAR_AHEAD` beyond 90 days.",
+  })
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description:
+      'Send the same key when you repeat a request. You then get the booking of the first one, as it is now, with the header `Idempotency-Replayed: true`. The same key with another body is `409 IDEMPOTENCY_CONFLICT`. A refused booking is not remembered. Keys last 24 hours.',
   })
   @ApiZodBody(createBookingSchema, {
     serviceId: '00000000-0000-4000-8000-000000000000',
@@ -81,8 +94,12 @@ export class BookingsController {
     @CurrentUser() user: AuthUser,
     @Body(new ZodValidationPipe(createBookingSchema)) input: CreateBookingInput,
     @RequestId() requestId: string,
+    @IdempotencyKey(new ZodValidationPipe(idempotencyKey)) key: string | undefined,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return { booking: this.present(await this.bookings.book(user, input, requestId), user) };
+    const { booking, replayed } = await this.bookOnce.book(user, input, requestId, key);
+    if (replayed) res.setHeader('Idempotency-Replayed', 'true');
+    return { booking: this.present(booking, user) };
   }
 
   @Get()

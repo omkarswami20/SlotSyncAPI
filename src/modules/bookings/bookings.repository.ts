@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DB, type Db } from '../../db/client.ts';
 import { BookingOutbox } from '../notifications/booking-outbox.service.ts';
+import { BookingKeysRepository, type BookingKey } from './booking-keys.repository.ts';
 
 export type BookingStatus = 'confirmed' | 'cancelled';
 export type BookingView = 'upcoming' | 'history';
@@ -90,6 +91,7 @@ export class BookingsRepository {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly outbox: BookingOutbox,
+    private readonly keys: BookingKeysRepository,
   ) {}
 
   /** Throws a SLOT_TAKEN error (raised by a database trigger) if the slot overlaps. */
@@ -105,6 +107,7 @@ export class BookingsRepository {
       commissionPaise: number;
     },
     correlationId: string,
+    key?: BookingKey,
   ) {
     await this.outbox.commit(correlationId, async (tx) => {
       await tx.execute({
@@ -123,6 +126,7 @@ export class BookingsRepository {
           Date.now(),
         ],
       });
+      if (key) await this.keys.save(tx, b.id, key);
       return { event: 'booking.confirmed', bookingIds: [b.id] };
     });
   }
@@ -157,16 +161,15 @@ export class BookingsRepository {
   }
 
   /**
-   * Confirmed sessions of any of these people, on either side, that overlap [fromMs, toMs).
+   * Confirmed sessions of this person, on either side, that overlap [fromMs, toMs).
    * `exceptId` leaves out the booking that is being moved.
    */
-  async listBusy(userIds: string[], fromMs: number, toMs: number, exceptId = '') {
-    const marks = userIds.map(() => '?').join(', ');
+  async listBusy(userId: string, fromMs: number, toMs: number, exceptId = '') {
     const res = await this.db.execute({
       sql: `SELECT start_at, end_at FROM bookings
-              WHERE (consultant_id IN (${marks}) OR customer_id IN (${marks}))
+              WHERE (consultant_id = ? OR customer_id = ?)
                 AND status = 'confirmed' AND start_at < ? AND end_at > ? AND id != ?`,
-      args: [...userIds, ...userIds, toMs, fromMs, exceptId],
+      args: [userId, userId, toMs, fromMs, exceptId],
     });
     return res.rows.map((r) => ({ startAt: Number(r.start_at), endAt: Number(r.end_at) }));
   }

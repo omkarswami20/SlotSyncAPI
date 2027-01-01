@@ -13,7 +13,17 @@ export const rescheduleSlotsQuery = slotsQuery.pick({ from: true, to: true });
 export const createBookingSchema = z.object({
   serviceId: z.uuid(),
   startAt: z.iso.datetime().describe('Slot start from the slots endpoint, ISO 8601 UTC'),
+  priceInr: z
+    .number()
+    .min(0)
+    .optional()
+    .describe('The fee you were shown. 409 PRICE_CHANGED if it is another one by now'),
 });
+
+export const idempotencyKey = z
+  .string()
+  .regex(/^[\x21-\x7e]{1,200}$/, 'Idempotency-Key: 1 to 200 visible characters, no spaces')
+  .optional();
 
 export const rescheduleSchema = createBookingSchema.pick({ startAt: true });
 

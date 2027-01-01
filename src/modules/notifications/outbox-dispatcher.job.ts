@@ -1,11 +1,7 @@
-import {
-  Inject,
-  Injectable,
-  type OnApplicationBootstrap,
-  type OnModuleDestroy,
-} from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { Logger } from 'pino';
 import { CLOCK, type Clock } from '../../common/clock.ts';
+import { RepeatingJob } from '../../common/repeating-job.ts';
 import { ENV, type Env } from '../../config/env.ts';
 import { LOGGER } from '../../logging/logger.ts';
 import { NotiflowClient, NotiflowError } from './notiflow.client.ts';
@@ -19,43 +15,22 @@ const MAX_WAIT_MS = 60_000;
  * continues. No transaction is open during an HTTP call, because SQLite has only one writer.
  */
 @Injectable()
-export class OutboxDispatcherJob implements OnApplicationBootstrap, OnModuleDestroy {
-  private timer: NodeJS.Timeout | undefined;
-  private round: Promise<void> = Promise.resolve();
-  private stopped = false;
-
+export class OutboxDispatcherJob extends RepeatingJob {
   constructor(
     private readonly outbox: OutboxRepository,
     private readonly notiflow: NotiflowClient,
     @Inject(ENV) private readonly env: Env,
     @Inject(CLOCK) private readonly now: Clock,
-    @Inject(LOGGER) private readonly logger: Logger,
-  ) {}
-
-  onApplicationBootstrap(): void {
-    if (this.notiflow.enabled) this.startRound();
+    @Inject(LOGGER) logger: Logger,
+  ) {
+    super(logger, { everyMs: env.OUTBOX_POLL_MS, failedEvent: 'outbox.round_failed' });
   }
 
-  /** Lets the current delivery finish, so that its result is saved before the database closes. */
-  async onModuleDestroy(): Promise<void> {
-    this.stopped = true;
-    clearTimeout(this.timer);
-    await this.round;
+  override onApplicationBootstrap(): void {
+    if (this.notiflow.enabled) super.onApplicationBootstrap();
   }
 
-  /** The next round is planned only when this one is over, so two never run at once. */
-  private startRound(): void {
-    this.round = this.deliverDue()
-      .catch((err: unknown) => {
-        this.logger.error({ event: 'outbox.round_failed', err }, 'Outbox round failed');
-      })
-      .then(() => {
-        if (this.stopped) return;
-        this.timer = setTimeout(() => this.startRound(), this.env.OUTBOX_POLL_MS).unref();
-      });
-  }
-
-  private async deliverDue(): Promise<void> {
+  protected async run(): Promise<void> {
     for (;;) {
       const rows = await this.outbox.listDue(this.now(), BATCH);
       if (rows.length === 0) return;
