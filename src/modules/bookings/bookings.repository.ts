@@ -161,15 +161,27 @@ export class BookingsRepository {
   }
 
   /**
-   * Confirmed sessions of this person, on either side, that overlap [fromMs, toMs).
+   * When this person cannot be booked by that customer in [fromMs, toMs): confirmed sessions on
+   * either side, and times held for somebody else from the waitlist.
    * `exceptId` leaves out the booking that is being moved.
    */
-  async listBusy(userId: string, fromMs: number, toMs: number, exceptId = '') {
+  async listBusy(
+    userId: string,
+    customerId: string,
+    {
+      fromMs,
+      toMs,
+      exceptId = '',
+    }: { fromMs: number; toMs: number; exceptId?: string | undefined },
+  ) {
     const res = await this.db.execute({
       sql: `SELECT start_at, end_at FROM bookings
               WHERE (consultant_id = ? OR customer_id = ?)
-                AND status = 'confirmed' AND start_at < ? AND end_at > ? AND id != ?`,
-      args: [userId, userId, toMs, fromMs, exceptId],
+                AND status = 'confirmed' AND start_at < ? AND end_at > ? AND id != ?
+            UNION ALL
+            SELECT start_at, end_at FROM held_slots
+              WHERE consultant_id = ? AND customer_id != ? AND start_at < ? AND end_at > ?`,
+      args: [userId, userId, toMs, fromMs, exceptId, userId, customerId, toMs, fromMs],
     });
     return res.rows.map((r) => ({ startAt: Number(r.start_at), endAt: Number(r.end_at) }));
   }

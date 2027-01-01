@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
+import { CLOCK, type Clock } from '../../common/clock.ts';
 import { DB, type Db } from '../../db/client.ts';
 import type { Tx } from '../../db/transaction.ts';
 import type { BookingDetails, OutboxMessage, Person } from './booking-messages.ts';
 
 export interface OutboxRow extends OutboxMessage {
   seq: number;
-  bookingId: string;
   idempotencyKey: string;
   correlationId: string;
   attempts: number;
@@ -14,13 +14,19 @@ export interface OutboxRow extends OutboxMessage {
 
 const toRow = (r: Record<string, unknown>): OutboxRow => ({
   seq: Number(r.seq),
-  bookingId: String(r.booking_id),
   kind: r.kind === 'send' ? 'send' : 'cancel_reminders',
   payload: JSON.parse(String(r.payload)) as OutboxMessage['payload'],
   idempotencyKey: String(r.idempotency_key),
   correlationId: String(r.correlation_id),
   attempts: Number(r.attempts),
   expiresAt: r.expires_at == null ? null : Number(r.expires_at),
+});
+
+/** What the log says about a message: ids, never a text or an address. */
+export const idsOf = ({ kind, payload }: OutboxMessage) => ({
+  [payload.type === 'waitlist.offer' ? 'waitlistId' : 'bookingId']: payload.referenceId,
+  kind,
+  type: payload.type,
 });
 
 type Side = 'customer' | 'consultant';
@@ -38,7 +44,10 @@ const toPerson = (r: Record<string, unknown>, side: Side): Person => ({
 
 @Injectable()
 export class OutboxRepository {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(CLOCK) private readonly now: Clock,
+  ) {}
 
   /** Reads inside the transaction, so the messages describe the booking as it was just saved. */
   async loadBookings(tx: Tx, ids: string[]): Promise<BookingDetails[]> {
@@ -68,19 +77,15 @@ export class OutboxRepository {
   }
 
   /** The idempotency key is chosen here, once, so a retry can never create a second message. */
-  async insert(
-    tx: Tx,
-    messages: (OutboxMessage & { bookingId: string })[],
-    correlationId: string,
-    now: number,
-  ): Promise<void> {
+  async insert(tx: Tx, messages: OutboxMessage[], correlationId: string): Promise<void> {
+    const now = this.now();
     await tx.batch(
       messages.map((m) => ({
-        sql: `INSERT INTO outbox (booking_id, kind, payload, idempotency_key, correlation_id,
+        sql: `INSERT INTO outbox (reference_id, kind, payload, idempotency_key, correlation_id,
                                   next_attempt_at, expires_at, created_at)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         args: [
-          m.bookingId,
+          m.payload.referenceId,
           m.kind,
           JSON.stringify(m.payload),
           randomUUID(),
@@ -94,7 +99,7 @@ export class OutboxRepository {
   }
 
   /**
-   * Rows to deliver now: only the oldest pending row of each booking, and only when it is due.
+   * Rows to deliver now: only the oldest pending row of each booking or waitlist entry, and only when it is due.
    * A later row waits for the one before it. Dead rows are not pending, so they block nothing.
    */
   async listDue(now: number, limit: number): Promise<OutboxRow[]> {
@@ -102,7 +107,7 @@ export class OutboxRepository {
       sql: `SELECT * FROM outbox o
             WHERE status = 'pending' AND next_attempt_at <= ?
               AND NOT EXISTS (SELECT 1 FROM outbox earlier
-                              WHERE earlier.booking_id = o.booking_id
+                              WHERE earlier.reference_id = o.reference_id
                                 AND earlier.status = 'pending' AND earlier.seq < o.seq)
             ORDER BY seq LIMIT ?`,
       args: [now, limit],
@@ -112,9 +117,10 @@ export class OutboxRepository {
 
   async markDelivered(seq: number): Promise<void> {
     await this.db.execute({
-      sql: `UPDATE outbox SET status = 'delivered', attempts = attempts + 1, last_error = NULL
+      sql: `UPDATE outbox SET status = 'delivered', attempts = attempts + 1, last_error = NULL,
+                              delivered_at = ?
             WHERE seq = ?`,
-      args: [seq],
+      args: [this.now(), seq],
     });
   }
 

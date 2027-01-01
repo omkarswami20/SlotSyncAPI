@@ -6,7 +6,7 @@ import { ENV, type Env } from '../../config/env.ts';
 import { AppEvents } from '../../events/app-events.ts';
 import { LOGGER } from '../../logging/logger.ts';
 import { NotiflowClient, NotiflowError } from './notiflow.client.ts';
-import { OutboxRepository, type OutboxRow } from './outbox.repository.ts';
+import { idsOf, OutboxRepository, type OutboxRow } from './outbox.repository.ts';
 
 const BATCH = 20;
 const MAX_WAIT_MS = 60_000;
@@ -46,9 +46,9 @@ export class OutboxDispatcherJob extends RepeatingJob {
 
   /** False if the service cannot take messages right now. */
   private async deliver(row: OutboxRow): Promise<boolean> {
-    const { seq, kind, payload, idempotencyKey, correlationId, bookingId } = row;
+    const { seq, kind, payload, idempotencyKey, correlationId } = row;
     const attempts = row.attempts + 1;
-    const ids = { correlationId, bookingId, kind, type: payload.type, attempts };
+    const ids = { correlationId, ...idsOf(row), attempts };
 
     if (row.expiresAt !== null && row.expiresAt <= this.now()) {
       await this.outbox.markDead(seq, 'expired');

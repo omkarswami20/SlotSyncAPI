@@ -65,6 +65,15 @@ export function localToUtc(date: LocalDate, minuteOfDay: number, timeZone: strin
   return valid.length > 0 ? Math.min(...valid) : null;
 }
 
+/** The first instant of a date in a zone. A few zones skip midnight when their clocks change. */
+export function startOfDay(date: LocalDate, timeZone: string): number {
+  for (let minute = 0; minute <= 180; minute += 30) {
+    const utc = localToUtc(date, minute, timeZone);
+    if (utc !== null) return utc;
+  }
+  throw new RangeError('This date does not exist in that time zone.');
+}
+
 export function parseLocalDate(value: string): LocalDate | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!m) return null;

@@ -25,6 +25,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { ReviewsModule } from './modules/reviews/reviews.module.ts';
 import { ServicesModule } from './modules/services/services.module.ts';
 import { UsersModule } from './modules/users/users.module.ts';
+import { WaitlistModule } from './modules/waitlist/waitlist.module.ts';
 
 const features = [
   UsersModule,
@@ -35,6 +36,7 @@ const features = [
   AvailabilityModule,
   NotificationsModule,
   BookingsModule,
+  WaitlistModule,
   ReviewsModule,
   EarningsModule,
   AdminModule,

@@ -378,6 +378,48 @@ export const schemas = {
       total: { type: 'integer' },
     },
   },
+  WaitlistEntry: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      consultant: {
+        type: 'object',
+        properties: { id: { type: 'string' }, fullName: { type: 'string' } },
+      },
+      service: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          name: { type: 'string' },
+          durationMinutes: { type: 'integer' },
+          priceInr: { type: 'number' },
+        },
+      },
+      date: { type: 'string', format: 'date', description: 'In `timezone`' },
+      timezone: { type: 'string', example: 'Asia/Kolkata' },
+      status: {
+        type: 'string',
+        enum: ['waiting', 'offered', 'booked', 'expired', 'left', 'closed'],
+      },
+      position: { type: 'integer', nullable: true, description: '1 is next. Only while waiting' },
+      offer: {
+        type: 'object',
+        nullable: true,
+        description: 'The time that is held for you',
+        properties: {
+          startAt: { type: 'string', format: 'date-time' },
+          endAt: { type: 'string', format: 'date-time' },
+          expiresAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      createdAt: { type: 'string', format: 'date-time' },
+    },
+  },
+  WaitlistEntryEnvelope: { type: 'object', properties: { entry: ref('WaitlistEntry') } },
+  WaitlistPage: {
+    type: 'object',
+    properties: { entries: { type: 'array', items: ref('WaitlistEntry') }, ...pageNumbers },
+  },
   Notification: { type: 'object', properties: notification },
   NotificationEnvelope: { type: 'object', properties: { notification: ref('Notification') } },
   NotificationsPage: {

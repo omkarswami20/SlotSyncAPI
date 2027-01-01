@@ -22,7 +22,7 @@ export async function until<T>(check: () => Promise<T | undefined | false>): Pro
 /** The outbox rows of a booking in order. */
 export async function outboxOf(db: Db, bookingId: string) {
   const res = await db.execute({
-    sql: 'SELECT * FROM outbox WHERE booking_id = ? ORDER BY seq',
+    sql: 'SELECT * FROM outbox WHERE reference_id = ? ORDER BY seq',
     args: [bookingId],
   });
   return res.rows.map((r) => ({

@@ -7,6 +7,8 @@ import type { Logger } from 'pino';
  */
 export abstract class RepeatingJob implements OnApplicationBootstrap, OnModuleDestroy {
   protected stopped = false;
+  private running = false;
+  private wanted = false;
   private timer: NodeJS.Timeout | undefined;
   private round: Promise<void> = Promise.resolve();
 
@@ -22,6 +24,14 @@ export abstract class RepeatingJob implements OnApplicationBootstrap, OnModuleDe
     this.startRound();
   }
 
+  /** Runs soon instead of at the planned time, or once more if it is running now. */
+  protected wake(): void {
+    this.wanted = true;
+    if (this.running || this.stopped || !this.timer) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.startRound(), 0).unref();
+  }
+
   /** Lets the current round finish, so that its result is saved before the database closes. */
   async onModuleDestroy(): Promise<void> {
     this.stopped = true;
@@ -30,13 +40,17 @@ export abstract class RepeatingJob implements OnApplicationBootstrap, OnModuleDe
   }
 
   private startRound(): void {
+    this.running = true;
+    this.wanted = false;
     this.round = this.run()
       .catch((err: unknown) => {
         this.logger.error({ event: this.options.failedEvent, err }, 'Background job failed');
       })
       .then(() => {
+        this.running = false;
         if (this.stopped) return;
-        this.timer = setTimeout(() => this.startRound(), this.options.everyMs).unref();
+        const waitMs = this.wanted ? 0 : this.options.everyMs;
+        this.timer = setTimeout(() => this.startRound(), waitMs).unref();
       });
   }
 }

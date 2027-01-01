@@ -117,7 +117,7 @@ export class SlotFinder {
 
   /**
    * `allowed`: slots the consultant's hours give, from the minimum notice until the booking limit.
-   * `open`: those where the consultant has nothing else within their buffer.
+   * `open`: those where the consultant has nothing else within their buffer, and no time held for somebody else.
    * `free`: those of them where the customer has no session either.
    * The difference is what tells "someone just took it" apart from "that was never a slot".
    */
@@ -141,8 +141,16 @@ export class SlotFinder {
     const first = allowed[0]!.startAt;
     const last = allowed[allowed.length - 1]!.endAt;
     const [given, others] = await Promise.all([
-      this.bookings.listBusy(consultantId, first - bufferMs, last + bufferMs, exceptBookingId),
-      this.bookings.listBusy(customerId, first, last, exceptBookingId),
+      this.bookings.listBusy(consultantId, customerId, {
+        fromMs: first - bufferMs,
+        toMs: last + bufferMs,
+        exceptId: exceptBookingId,
+      }),
+      this.bookings.listBusy(customerId, customerId, {
+        fromMs: first,
+        toMs: last,
+        exceptId: exceptBookingId,
+      }),
     ]);
     const open = allowed.filter((s) => isClear(s, given, bufferMs));
     const free = open.filter((s) => isClear(s, others));
