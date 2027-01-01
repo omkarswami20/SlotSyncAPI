@@ -166,6 +166,7 @@ export class BookingsController {
       booking && {
         ...presentBooking(booking, id),
         canReview: this.bookings.canReview(booking, id),
+        canEditDetails: this.bookings.canEditDetails(booking),
       }
     );
   }

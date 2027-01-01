@@ -19,14 +19,18 @@ export interface Booking {
   cancelReason: string | null;
   pricePaise: number;
   commissionPaise: number;
-  /** How often the time or the status changed. */
+  /** What the customer wants to discuss. */
+  agenda: string | null;
+  /** Where the session happens, set by the consultant. */
+  meetingLink: string | null;
+  /** How often anything in the calendar file changed. */
   calendarSequence: number;
   review: { rating: number; comment: string | null; createdAt: number } | null;
 }
 
 const SELECT = `SELECT b.id, b.consultant_id, b.customer_id, b.service_id, b.start_at, b.end_at,
                        b.status, b.cancelled_at, b.cancelled_by, b.cancel_reason, b.price_paise, b.commission_paise,
-                       b.calendar_sequence,
+                       b.calendar_sequence, b.agenda, b.meeting_link,
                        co.full_name AS consultant_name, cu.full_name AS customer_name,
                        s.name AS service_name, s.duration_minutes,
                        r.rating, r.comment, r.created_at AS reviewed_at
@@ -60,6 +64,8 @@ const toBooking = (r: Record<string, unknown>): Booking => ({
   pricePaise: Number(r.price_paise),
   commissionPaise: Number(r.commission_paise),
   calendarSequence: Number(r.calendar_sequence),
+  agenda: r.agenda == null ? null : String(r.agenda),
+  meetingLink: r.meeting_link == null ? null : String(r.meeting_link),
   review:
     r.rating == null
       ? null
@@ -181,6 +187,21 @@ export class BookingsRepository {
       return { event: 'booking.rescheduled', bookingIds: [id], previousStartAt };
     });
     return bookingIds.length > 0;
+  }
+
+  /** False if the session is over or cancelled by now. */
+  async setDetails(
+    id: string,
+    change: { agenda: string | null } | { meetingLink: string | null },
+    now: number,
+  ): Promise<boolean> {
+    const [column, value] =
+      'agenda' in change ? ['agenda', change.agenda] : ['meeting_link', change.meetingLink];
+    const res = await this.db.execute({
+      sql: `UPDATE bookings SET ${column} = ? WHERE id = ? AND status = 'confirmed' AND end_at > ?`,
+      args: [value, id, now],
+    });
+    return res.rowsAffected > 0;
   }
 
   /** Totals over confirmed bookings, in paise. */

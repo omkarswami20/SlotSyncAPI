@@ -18,6 +18,7 @@ export type Permission =
   | 'booking:read_own'
   | 'booking:cancel'
   | 'booking:reschedule'
+  | 'booking:details'
   | 'favourite:manage'
   | 'review:create'
   | 'notification:read_own'
@@ -37,6 +38,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'booking:read_own',
     'booking:cancel',
     'booking:reschedule',
+    'booking:details',
     'favourite:manage',
     'review:create',
   ],
@@ -62,6 +64,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'booking:read_own',
     'booking:cancel',
     'booking:reschedule',
+    'booking:details',
   ],
   admin: [
     'me:read',

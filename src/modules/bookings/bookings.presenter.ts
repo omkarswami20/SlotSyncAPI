@@ -21,6 +21,8 @@ export const presentBooking = (b: Booking, viewerId: string) => ({
   cancelledAt: b.cancelledAt === null ? null : iso(b.cancelledAt),
   cancelledBy: b.cancelledBy,
   cancelReason: b.cancelReason,
+  agenda: b.agenda,
+  meetingLink: b.meetingLink,
   review: b.review && { ...b.review, createdAt: iso(b.review.createdAt) },
 });
 

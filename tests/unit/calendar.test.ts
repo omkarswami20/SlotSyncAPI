@@ -9,6 +9,7 @@ const event: CalendarEvent = {
   cancelled: false,
   title: 'Career call with Asha',
   description: 'Booked on SlotSync.',
+  location: null,
 };
 const file = (change: Partial<CalendarEvent> = {}) =>
   toCalendarFile({ ...event, ...change }, Date.UTC(2030, 0, 1));
@@ -37,6 +38,8 @@ describe('toCalendarFile', () => {
       '',
     ]);
     expect(read(file({ cancelled: true }))).toContain('STATUS:CANCELLED');
+    const link = 'https://meet.example.com/a';
+    expect(read(file({ location: link }))).toContain(`LOCATION:${link}`);
   });
 
   it('escapes special characters', () => {

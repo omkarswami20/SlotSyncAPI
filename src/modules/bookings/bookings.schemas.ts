@@ -30,6 +30,24 @@ export const listBookingsQuery = z.object({
 
 export const bookingIdParam = z.object({ id: z.uuid() });
 
+export const agendaSchema = z.object({
+  agenda: z.string().trim().min(1).max(1000).nullable(),
+});
+
+export const meetingLinkSchema = z.object({
+  // normalize: what is stored is what a browser would open, without hidden line breaks or tabs.
+  meetingLink: z
+    .url({
+      protocol: /^https$/,
+      normalize: true,
+      error: 'Must be a link that starts with https://',
+    })
+    .max(500)
+    .nullable(),
+});
+
+export type AgendaInput = z.output<typeof agendaSchema>;
+export type MeetingLinkInput = z.output<typeof meetingLinkSchema>;
 export type SlotsQuery = z.output<typeof slotsQuery>;
 export type RescheduleSlotsQuery = z.output<typeof rescheduleSlotsQuery>;
 export type RescheduleInput = z.output<typeof rescheduleSchema>;

@@ -195,6 +195,11 @@ export class BookingsService {
     );
   }
 
+  /** The agenda and the meeting link can change until the session ends, also during it. */
+  canEditDetails(booking: Booking): boolean {
+    return booking.status === 'confirmed' && booking.endAt > this.now();
+  }
+
   /** Hides other people's bookings entirely. */
   async requireOwn(user: AuthUser, id: string): Promise<Booking> {
     const booking = await this.bookings.findById(id);

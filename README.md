@@ -125,6 +125,8 @@ Interactive docs with request examples: `/docs` (Swagger UI) and `/openapi.json`
 | GET / PUT / DELETE | `/consultants/:id/favourite` (list: `/consultants?favourites=true`)                           | customer, consultant |
 | GET                | `/consultants/:id/reviews?page=&limit=`                                                       | anyone               |
 | GET                | `/bookings/:id/calendar.ics`                                                                  | its two people       |
+| PUT                | `/bookings/:id/agenda`                                                                        | its customer         |
+| PUT                | `/bookings/:id/meeting-link` (https only)                                                     | its consultant       |
 | POST               | `/bookings/:id/review` (once, after the session)                                              | its customer         |
 | GET / PUT          | `/consultants/me/profile` (headline, bio)                                                     | consultant           |
 | GET                | `/services/catalog`                                                                           | customer, consultant |

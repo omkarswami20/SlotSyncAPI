@@ -143,6 +143,13 @@ export const schemas = {
       services: { type: 'array', items: ref('Service') },
     },
   },
+  SessionDetails: {
+    type: 'object',
+    properties: {
+      agenda: { type: 'string', nullable: true },
+      meetingLink: { type: 'string', format: 'uri', nullable: true },
+    },
+  },
   FavouriteState: { type: 'object', properties: { favourite: { type: 'boolean' } } },
   ConsultantsPage: {
     type: 'object',
@@ -272,6 +279,9 @@ export const schemas = {
       },
       cancelReason: { type: 'string', nullable: true, description: 'Set by the platform' },
       review: { type: 'object', nullable: true, properties: review },
+      agenda: { type: 'string', nullable: true, description: 'What the customer wants to discuss' },
+      meetingLink: { type: 'string', format: 'uri', nullable: true },
+      canEditDetails: { type: 'boolean', description: 'Agenda and link can still change' },
       canReview: { type: 'boolean', description: 'You may review it now' },
     },
   },

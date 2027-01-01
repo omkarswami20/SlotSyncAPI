@@ -61,6 +61,7 @@ A consultant account without the customer role cannot book.
 | Cancelling | only the two parties, only before the start; a cancelled booking never comes back |
 | Rescheduling | only the two parties, only before the start, to a slot the server offers; same price; refused means unchanged |
 | Public profile | name, headline, bio and active services, open without a login so the link can be shared. Headline and bio start as the text of the approved application. Hidden for suspended consultants and those without an active service. Never an email address |
+| Session details | the customer writes what they want to discuss (at most 1000 characters), the consultant sets a meeting link (https only). Only these two people see them, admins do not. Both can change until the session ends, also while it runs. No message is sent about a change |
 | Calendar file | each booking as an `.ics` file, for its two people only, with UTC times and no email address. A moved or cancelled booking stays the same calendar event with a higher number. It is a download: calendars do not follow changes by themselves |
 | Search | words in the service, the name or the headline (all must occur), price, duration, minimum rating; sorted by name, price or rating; at most 50 a page. Filters apply to single services, and only matching services are shown. With a minimum rating, people without reviews are left out. The rating filter uses the rounded average that is shown |
 | Favourites | a customer saves consultants, privately: the consultant is not told. Saving twice changes nothing. A suspended consultant disappears from the list and comes back with the account |
@@ -79,7 +80,7 @@ A consultant account without the customer role cannot book.
 | Roles | 4 roles, permission table, consultant approval | rejection reason |
 | Services | create, list, deactivate, fee | edit, reactivate, description, category |
 | Availability | weekly hours, time zone, daylight saving, days off, days with other hours, buffer, minimum notice | how far ahead, per consultant |
-| Booking | slots, book, list in pages, reschedule, cancel, race safety, calendar file | detail, more filters, completed, no-show |
+| Booking | slots, book, list in pages, reschedule, cancel, race safety, calendar file, agenda and meeting link | detail, more filters, completed, no-show |
 | Discovery | catalog, AI search, public profile, reviews, search with filters, favourites | skills and languages |
 | Messages | booking messages in the app and by email, reminders, retry of failed ones | calendar file, preferences |
 | Money | fee and commission recorded | payment, refund, payouts |
@@ -88,7 +89,7 @@ A consultant account without the customer role cannot book.
 
 ## 6. APIs that exist today
 
-Base path `/api/v1`, except health. 51 documented endpoints.
+Base path `/api/v1`, except health. 53 documented endpoints.
 
 | Method and path | Who | Purpose |
 | :-- | :-- | :-- |
@@ -106,6 +107,8 @@ Base path `/api/v1`, except health. 51 documented endpoints.
 | `GET`, `PUT`, `DELETE /consultants/{id}/favourite` | customer | saved or not; the list is `GET /consultants?favourites=true` |
 | `GET /consultants/{id}/reviews` | anyone | reviews, in pages |
 | `GET /bookings/{id}/calendar.ics` | both people | calendar file |
+| `PUT /bookings/{id}/agenda` | the customer | what they want to discuss |
+| `PUT /bookings/{id}/meeting-link` | the consultant | link of the online meeting |
 | `POST /bookings/{id}/review` | the customer | review a past session |
 | `GET`, `PUT /consultants/me/profile` | consultant | my headline and bio |
 | `GET /services/mine`, `POST /services` | consultant | list or add a service |

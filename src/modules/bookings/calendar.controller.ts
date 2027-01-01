@@ -47,7 +47,8 @@ export class CalendarController {
         endAt: booking.endAt,
         cancelled: booking.status === 'cancelled',
         title: `${booking.service.name} with ${other.fullName}`,
-        description: 'Booked on SlotSync.',
+        description: ['Booked on SlotSync.', booking.agenda].filter(Boolean).join('\n\n'),
+        location: booking.meetingLink,
       },
       this.now(),
     );

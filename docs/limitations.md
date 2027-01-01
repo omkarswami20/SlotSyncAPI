@@ -25,6 +25,8 @@ Free-tier facts change. Re-check provider pages before relying on them.
 
 - The search compares text with `LIKE`, which reads every active service, and it ignores upper and lower case for English letters only. Fine for thousands of services; after that, SQLite's full-text index (FTS5) is the next step.
 
+- Nobody is told when the agenda or the meeting link changes. The message contract has no type for it, so both people see it on their bookings page.
+
 ## Operations
 - Migrations are **forward only**: there is no rollback. To undo a change, write a new migration. Test migrations on a copy of the data (or a Turso branch) before production.
 - Expired sessions are pruned at startup and then hourly by a background job inside the web process. With several instances every instance runs it, which is harmless but redundant.

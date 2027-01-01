@@ -8,6 +8,8 @@ export interface CalendarEvent {
   cancelled: boolean;
   title: string;
   description: string;
+  /** Where it happens: the meeting link, if there is one. */
+  location: string | null;
 }
 
 const MAX_LINE_BYTES = 75;
@@ -60,6 +62,7 @@ export function toCalendarFile(event: CalendarEvent, now: number): string {
     `STATUS:${event.cancelled ? 'CANCELLED' : 'CONFIRMED'}`,
     `SUMMARY:${escapeText(event.title)}`,
     `DESCRIPTION:${escapeText(event.description)}`,
+    ...(event.location ? [`LOCATION:${escapeText(event.location)}`] : []),
     'END:VEVENT',
     'END:VCALENDAR',
   ];

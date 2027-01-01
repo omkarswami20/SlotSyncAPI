@@ -8,11 +8,13 @@ import { BookingsController } from './bookings.controller.ts';
 import { BookingsRepository } from './bookings.repository.ts';
 import { BookingsService } from './bookings.service.ts';
 import { CalendarController } from './calendar.controller.ts';
+import { SessionDetailsController } from './session-details.controller.ts';
+import { SessionDetailsService } from './session-details.service.ts';
 
 @Module({
   imports: [ServicesModule, AvailabilityModule, UsersModule, NotificationsModule],
-  controllers: [BookingsController, CalendarController],
-  providers: [BookingsService, BookingsRepository, clockProvider],
+  controllers: [BookingsController, CalendarController, SessionDetailsController],
+  providers: [BookingsService, BookingsRepository, SessionDetailsService, clockProvider],
   exports: [BookingsService],
 })
 export class BookingsModule {}
