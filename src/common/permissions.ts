@@ -9,7 +9,6 @@ export type Permission =
   | 'consultant_application:review'
   | 'users:list'
   | 'users:suspend'
-  | 'users:manage_roles'
   | 'catalog:read'
   | 'service:manage'
   | 'availability:manage'
@@ -77,7 +76,6 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'consultant_application:review',
     'users:list',
     'users:suspend',
-    'users:manage_roles',
     'notification:manage_failed',
     'audit:read',
     'earnings:read',
