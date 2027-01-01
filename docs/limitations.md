@@ -13,7 +13,7 @@ Free-tier facts change. Re-check provider pages before relying on them.
 
 ## Security decisions worth knowing
 - Signup reveals whether an email is already registered (`EMAIL_TAKEN`). This is a deliberate usability tradeoff; login itself gives the same generic error for unknown email and wrong password.
-- No email verification and no password reset yet, because there is no email provider. Do not treat accounts as verified.
+- No email verification and no password reset yet, because only messages about bookings are emailed. Do not treat accounts as verified.
 - CSRF protection is `SameSite` cookies plus an `Origin` check on `/api` writes. There is no CSRF token.
   - With the default `COOKIE_SAMESITE=lax`, cross-site requests do not carry the cookie at all.
   - With `COOKIE_SAMESITE=none` (frontend on another site) the cookie is sent cross-site, so the `Origin` check is the only defence. In that mode a write that carries a cookie **must** also send an `Origin` header, and it must be allow-listed. Browsers always do this; scripts using a copied cookie without `Origin` are refused.
@@ -30,12 +30,20 @@ Free-tier facts change. Re-check provider pages before relying on them.
 - Accuracy has not been measured with a test set yet.
 
 ## Scheduling limits
-- When a consultant is suspended, customers see the cancellation in the app only. There is no email yet.
-- No rescheduling, reminders, payments, buffers between sessions or recurring bookings.
+- No payments, buffers between sessions or recurring bookings.
 - Slot lists are computed on request (at most 31 days). That is cheap for one consultant but is not cached.
 
+## Notifications
+- One server instance only. Two dispatchers would not create duplicates (the key is the same), but they could break the order within a booking.
+- A `dead` outbox row is visible in the log (`outbox.dead`) and in the table, not in the admin page. The admin page lists emails that NotiFlow could not deliver. A wrong service key answers `401` and marks rows dead: fix the key, then run `UPDATE outbox SET status = 'pending' WHERE status = 'dead'`.
+- Delivered rows are never deleted. They hold names, email addresses and message text.
+- Messages use the name, time zone and email from the moment of the change. A later change of the consultant's time zone does not rewrite a planned reminder.
+- Changes made while the feature is off get no messages later.
+- On a host that sleeps, messages wait until the next request wakes the server. Planned reminders are kept by NotiFlow, so they depend on its host instead.
+- The number on the bell is at most about 30 seconds old.
+
 ## Needed before real production use
-- Email verification and password reset, with a real email service.
+- Email verification and password reset.
 - Shared rate limiting (Redis), structured log shipping, metrics and alerts.
 - Automated backups and a tested restore, separate staging and production databases.
-- An end-to-end browser test suite.
+- Browser tests in CI. They exist in the web repository and run locally.

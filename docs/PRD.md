@@ -1,6 +1,6 @@
 # SlotSync: product requirements (API)
 
-Last updated: 2026-12-31. This is the one place that says what SlotSync does, what is done and what is pending.
+Last updated: 2027-01-02. This is the one place that says what SlotSync does, what is done and what is pending.
 Technical detail lives in `architecture.md`, `booking-design.md` and `limitations.md`.
 
 Status words: **Done** = built and covered by tests. **Pending** = not built.
@@ -28,7 +28,7 @@ and working hours in their own time zone. An admin decides who may be a consulta
 
 | Role | How they get it | Can do |
 | :-- | :-- | :-- |
-| Customer | normal sign-up | browse, book, cancel, apply to be a consultant |
+| Customer | normal sign-up | browse, book, reschedule, cancel, apply to be a consultant |
 | Applicant | consultant sign-up | own account and own application only |
 | Consultant | an admin approves the application | services, hours, own bookings |
 | Admin | seeded from the command line | users, applications, platform earnings |
@@ -40,7 +40,7 @@ A consultant account without the customer role cannot book.
 
 1. **Book:** sign up -> browse the catalog (or type a sentence) -> choose a service -> see free slots -> book -> see it in my bookings.
 2. **Become a consultant:** consultant sign-up -> wait as applicant -> admin approves -> set time zone and hours -> add services -> appear in the catalog.
-3. **Cancel:** customer or consultant cancels before the start -> the slot is free again.
+3. **Change:** customer or consultant moves or cancels the session before the start -> the old slot is free again and both get a message.
 4. **Moderate:** admin reviews applications, suspends or unsuspends users.
 
 ## 4. Business rules in force today
@@ -56,6 +56,8 @@ A consultant account without the customer role cannot book.
 | Double booking | database triggers block an overlap for each person, as consultant or as customer |
 | Suspending | a consultant's future bookings are cancelled with a reason; unsuspending does not restore them |
 | Cancelling | only the two parties, only before the start; a cancelled booking never comes back |
+| Rescheduling | only the two parties, only before the start, to a slot the server offers; same price; refused means unchanged |
+| Messages | both people hear about a booked, moved or cancelled session, and get a reminder one hour before |
 | Money | stored in paise; commission is 6% by default; price and commission are copied onto the booking |
 | Privacy | commission and earnings on a booking are shown to its consultant only; other people's bookings return 404 |
 | Admins | cannot suspend themselves or the last active admin |
@@ -69,16 +71,16 @@ A consultant account without the customer role cannot book.
 | Roles | 4 roles, permission table, consultant approval | rejection reason |
 | Services | create, list, deactivate, fee | edit, reactivate, description, category |
 | Availability | weekly hours, time zone, daylight saving | days off, extra hours, buffer, minimum notice |
-| Booking | slots, book, list in pages, cancel, race safety | reschedule, detail, more filters, completed, no-show |
+| Booking | slots, book, list in pages, reschedule, cancel, race safety | detail, more filters, completed, no-show |
 | Discovery | catalog, AI search | search, filters, public profile, reviews |
-| Messages | none | booking emails, reminders, calendar file |
+| Messages | booking messages in the app and by email, reminders, retry of failed ones | calendar file, preferences |
 | Money | fee and commission recorded | payment, refund, payouts |
 | Admin | users, suspend, applications, earnings total | dashboard, booking list, audit log |
 | Platform | Swagger, health checks, CI, request IDs, rate limits, NestJS | hosting, shared rate limits, metrics |
 
 ## 6. APIs that exist today
 
-Base path `/api/v1`, except health. 29 documented endpoints.
+Base path `/api/v1`, except health. 36 documented endpoints.
 
 | Method and path | Who | Purpose |
 | :-- | :-- | :-- |
@@ -98,6 +100,9 @@ Base path `/api/v1`, except health. 29 documented endpoints.
 | `POST /bookings` | customer | book |
 | `GET /bookings?view=&page=&limit=` | customer, consultant | my bookings, in pages |
 | `POST /bookings/{id}/cancel` | the two parties | cancel |
+| `GET /bookings/{id}/slots`, `POST /bookings/{id}/reschedule` | the two parties | where it can move to; move it |
+| `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all` | logged in | my notifications |
+| `GET /admin/notifications/failed`, `POST /admin/notifications/{id}/retry` | admin | emails that failed |
 | `GET /bookings/platform-earnings` | admin | totals |
 | `GET /admin/users` | admin | users, in pages |
 | `POST /admin/users/{id}/suspend`, `.../unsuspend` | admin | block or unblock |
@@ -123,19 +128,18 @@ Same URLs, JSON, error codes, cookies, SQL and environment variables. No new fea
 | :-- | :-- |
 | `GET /bookings/{id}` | one booking, for its two parties |
 | `GET /bookings?status=&from=&to=` | more filters (view and pages are done) |
-| `POST /bookings/{id}/reschedule` | move to another free slot |
+| `POST /bookings/{id}/reschedule` | done: move to another free slot |
 | `POST /bookings/{id}/cancel` with an optional `reason` | say why |
 | `POST /bookings/{id}/complete`, `POST /bookings/{id}/no-show` | consultant closes a past session |
 
-- [ ] Reschedule changes one row in one step: if the new slot is taken, the old booking stays as it was.
-- [ ] Two reschedules racing for one slot give one success and one `409`.
-- [ ] Price and commission do not change on a reschedule.
-- [ ] A cancelled or started booking cannot be rescheduled.
+- [x] Reschedule changes one row in one step: if the new slot is taken, the old booking stays as it was.
+- [x] Two reschedules racing for one slot give one success and one `409`.
+- [x] Price and commission do not change on a reschedule.
+- [x] A cancelled or started booking cannot be rescheduled.
 - [ ] Only the consultant can mark completed or no-show, and only after the end time.
 - [x] `GET /bookings` without filters still works.
 
 Technical notes:
-- The overlap triggers fire on `INSERT` only. Reschedule needs matching `UPDATE OF start_at, end_at` triggers that ignore the row itself.
 - `bookings.status` has a `CHECK`, so new statuses need a table rebuild that keeps all indexes and triggers.
 
 ### M2. Consultant tools (P1)
@@ -171,13 +175,13 @@ Technical note: a buffer checked only in the service can lose a race, so the dat
 | `POST /auth/forgot-password`, `POST /auth/reset-password` | recover an account |
 | `GET /bookings/{id}/calendar.ics` | add to a calendar |
 
-Emails: booked, cancelled, rescheduled, reminder 24 hours before.
+Emails: booked, cancelled, rescheduled, reminder 1 hour before. Done, through NotiFlow.
 - [ ] Links work once and expire. Only a hash of the token is stored.
 - [ ] Forgot password gives the same answer whether or not the email exists.
 - [ ] A reset signs out every device.
-- [ ] A failed email never fails a booking; it is saved and tried again.
+- [x] A failed email never fails a booking; it is saved and tried again.
 - [ ] Each reminder is sent once, also after a restart.
-- [ ] Without email keys the app still starts, and emails are switched off.
+- [x] Without email keys the app still starts, and emails are switched off.
 
 Technical note: the free Render plan sleeps, so timed reminders need an outside trigger or an always-on plan.
 
@@ -220,16 +224,16 @@ Recurring bookings, coupons, waiting list, Google Calendar sync, WhatsApp messag
 ## 8. Data model
 
 **Today:** `users`, `user_roles`, `sessions`, `consultant_applications`, `consultant_profiles`, `services`,
-`availability_rules`, `bookings`, `schema_migrations`.
+`availability_rules`, `bookings`, `outbox`, `schema_migrations`.
 
 **Planned additions**
 
 | Milestone | Change |
 | :-- | :-- |
-| M1 | `bookings`: cancel reason, more statuses, update triggers |
+| M1 | `bookings`: more statuses |
 | M2 | `availability_exceptions`; settings, headline and bio on `consultant_profiles`; skills and languages; service description |
 | M3 | `reviews` |
-| M4 | `account_tokens`, `email_outbox`; `users.email_verified_at` |
+| M4 | `account_tokens`; `users.email_verified_at` |
 | M5 | `payments`, `payouts`, `webhook_events` |
 | M6 | `audit_log`; rejection reason on applications |
 
@@ -254,8 +258,8 @@ M7 hosting can happen any time after M0. The web app follows each milestone.
 | Question | Suggested answer |
 | :-- | :-- |
 | Is there a cancellation deadline? | None until payments; then a full refund up to 24 hours before |
-| Who can reschedule? | The customer. The consultant cancels or asks |
-| What happens to future bookings when a consultant is suspended? | Decided: cancelled, and the customer sees why. An email follows in M4 |
+| Who can reschedule? | Decided: either side |
+| What happens to future bookings when a consultant is suspended? | Decided: cancelled, the customer sees why, and both get an email |
 | Must an email be verified before booking? | Yes, once M4 is live |
 | Which email provider? | Decide at the start of M4 |
 | Does the platform keep its commission on a refund? | No |

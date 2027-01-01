@@ -1,6 +1,6 @@
 # SlotsyncApi: architecture and design decisions
 
-Scope: what is **built today** (accounts, sessions, RBAC, consultant applications, admin, services, availability, bookings, docs, tests). Booking rules are in `booking-design.md`.
+Scope: what is **built today** (accounts, sessions, RBAC, consultant applications, admin, services, availability, bookings, notifications, docs, tests). Booking rules are in `booking-design.md`.
 
 ## 1. System overview
 
@@ -9,6 +9,9 @@ Browser (SlotsyncWeb, React + RTK Query)
    |  HTTPS, JSON, HttpOnly cookie `sid`, CORS allow-list
    v
 NestJS 12 API  ──>  libSQL client  ──>  SQLite file (local) | Turso (production)
+   |  background job, service key
+   v
+NotiFlow (separate service)  ──>  email
 ```
 
 - Two repositories: `SlotsyncWeb` (frontend) and `SlotsyncApi` (backend), joined by CORS + cookies.
@@ -55,7 +58,7 @@ src/
   common/                  errors, types, time zones, permission table, rate limiters,
                            decorators/ guards/ filters/ pipes/ middleware/
   config/ db/ logging/     env, libSQL client + transactions + migrations, pino
-  modules/                 users, auth, consultants, services, availability, bookings, admin, ai, health
+  modules/                 users, auth, consultants, services, availability, bookings, notifications, admin, ai, health
   openapi/                 documentation decorators, response schemas, Swagger UI
   scripts/                 migrate, seed:admin
 ```
@@ -65,7 +68,7 @@ src/
 - **Zod with a small own pipe**, not class-validator: one schema gives validation, the TypeScript type and the OpenAPI schema.
 - **express-rate-limit inside a guard**, not `@nestjs/throttler`: only failed logins may count, and the throttler counts a request before it is handled.
 - **`setInterval` in `SessionPruneJob`**, not `@nestjs/schedule`: one hourly job does not need a scheduler.
-- **`PrivatePathsModule`**: Nest runs guards only on routes that exist, so this catch-all keeps answering 401 to anonymous callers on unknown paths under `/admin`, `/ai`, `/availability`, `/bookings` and `/services`.
+- **`PrivatePathsModule`**: Nest runs guards only on routes that exist, so this catch-all keeps answering 401 to anonymous callers on unknown paths under `/admin`, `/ai`, `/availability`, `/bookings`, `/notifications` and `/services`.
 - **Build tools**: constructor injection needs decorator metadata. `tsc` (build, `npm run dev` through the Nest CLI) and Vitest emit it; `tsx` does not, so it only runs the scripts, which use no injection.
 
 ## 3. Data model (`migrations/`)
@@ -79,7 +82,8 @@ src/
 | `consultant_profiles` | a consultant's IANA time zone |
 | `services` | what a consultant offers: name, duration and fee |
 | `availability_rules` | weekly working hours as local minutes, overlap guarded by a trigger |
-| `bookings` | UTC start/end, confirmed or cancelled, double-booking guarded by a trigger |
+| `bookings` | UTC start/end, confirmed or cancelled, double-booking guarded by triggers for a new and for a moved booking |
+| `outbox` | messages about bookings: what to send, its fixed key, pending / delivered / dead |
 
 SQLite `STRICT` tables, foreign keys on, plain `.sql` migrations applied in order and recorded in a migrations table.
 
@@ -98,6 +102,32 @@ SQLite `STRICT` tables, foreign keys on, plain `.sql` migrations applied in orde
 - Roles can never be chosen at signup. Customers **apply**; an admin **approves**; approval inserts the role and updates the application in **one transaction**.
 - Admins are seeded from the command line, never created through the API.
 - Status codes: `401` not logged in, `403` wrong role or suspended.
+
+## 5a. Notifications
+
+```text
+book / move / cancel / suspend
+  -> BookingOutbox.commit: one transaction { booking change + outbox rows }      (answer the user)
+  -> OutboxDispatcherJob, every second: oldest pending row of each booking -> NotiflowClient -> NotiFlow
+GET /notifications -> NotificationsService -> NotiflowClient -> our own shape
+```
+
+| File in `modules/notifications/` | One job |
+| :-- | :-- |
+| `booking-messages.ts` | which messages a change needs, and their text (pure function) |
+| `booking-outbox.service.ts` | runs a booking change and saves its messages in one transaction |
+| `outbox.repository.ts` | SQL for the `outbox` table |
+| `outbox-dispatcher.job.ts` | delivers, retries, gives up |
+| `notiflow.client.ts` | HTTP calls: 3 second limit, replies checked with Zod |
+| `notifications.service.ts`, `.controller.ts` | our own API on top of it |
+
+- **Why an outbox:** calling another service inside a booking request fails in two ways. If the call comes first, a message can be sent for a booking that is then refused. If it comes after, a crash in between loses the message. Saving both in one transaction and sending later avoids both.
+- **No transaction is open during an HTTP call**, because SQLite has one writer and every booking would wait.
+- **Order per booking:** only the oldest pending row of a booking is sent, so "cancel the reminders" can never overtake "plan the reminders". Different bookings do not wait for each other.
+- **Retries:** no answer, `5xx` and `429` are tried again after 1, 2, 4 ... 60 seconds, without a limit. Any other `4xx` marks the row `dead`, logs `outbox.dead` and goes on with the next. A reminder that could only arrive after the session started is marked dead too.
+- **No duplicates:** the idempotency key is stored with the row, so a repeated request is recognised by NotiFlow. An email can still arrive twice if NotiFlow itself stops at the wrong moment (at least once delivery).
+- **Following one booking:** the request ID of the booking request is saved in the row and sent as `X-Correlation-Id`, so both services log the same `correlationId`.
+- **The browser never sees NotiFlow.** Its address, key, name and errors stay in this backend. It could be replaced without changing the web app.
 
 ## 6. Browser security model
 
@@ -129,5 +159,5 @@ Render web service + Turso database, configured by environment variables (valida
 
 - Rate limiting is in-memory: per instance, resets on restart. A multi-instance setup needs Redis.
 - No email verification or password reset yet.
-- No payments, reminders or rescheduling yet. The full list is in `PRD.md`.
+- No payments yet. The full list is in `PRD.md`.
 - Render free tier sleeps after inactivity (cold starts). See `limitations.md`.

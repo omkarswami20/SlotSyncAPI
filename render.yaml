@@ -25,5 +25,9 @@ services:
         value: 168
       - key: CORS_ORIGINS
         sync: false # the deployed frontend origin, e.g. https://slotsync-web.vercel.app
+      - key: NOTIFICATIONS_URL
+        sync: false # optional: the address of NotiFlow; empty switches notifications off
+      - key: NOTIFICATIONS_API_KEY
+        sync: false # optional: this app's key in NotiFlow's SERVICE_API_KEYS
       - key: COOKIE_SAMESITE
         value: lax # use "none" ONLY if the frontend calls this API directly from another site

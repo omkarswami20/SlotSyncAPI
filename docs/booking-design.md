@@ -1,6 +1,6 @@
 # Booking design
 
-One page on how scheduling works and why. The SQL is in `migrations/002_availability_bookings.sql`.
+One page on how scheduling works and why. The SQL is in `migrations/002`, `003`, `006` and `007`.
 
 ## Model
 
@@ -29,10 +29,11 @@ Checking "is it free?" in application code and then inserting is a race: two req
 - `migrations/006_booking_guards.sql` compares across roles: someone giving a session cannot attend another one at that time, and the other way round. It also refuses a booking with a suspended consultant (`CONSULTANT_INACTIVE`, answered as 404).
 - The service also pre-checks, to give a friendly answer. The trigger is what makes it correct.
 - `409 SLOT_TAKEN` = a valid slot someone else just took. `422 INVALID_SLOT` = never a slot (off-grid, outside hours, in the past). `422 TOO_FAR_AHEAD` = more than 90 days ahead.
+- **Moving a booking is an `UPDATE`, which the `INSERT` triggers do not see.** `migrations/007_reschedule_guards.sql` adds `BEFORE UPDATE OF start_at, end_at` triggers that check both people on either side of a booking. They leave out the booking itself (`id != NEW.id`), so it may move to a time that overlaps its old one. Cancel and rebook was not used: if the new slot were taken, the old one would be lost.
 - `bookings_no_revive` stops a cancelled booking from being un-cancelled, which could collide with a newer booking.
 - The same trick (`availability_rules_no_overlap`) stops overlapping rules; `CHECK` constraints reject nonsense times and a consultant booking themselves.
 
-Tests: a race of two simultaneous requests ends with exactly one `201` and one `409`; a raw `INSERT` that bypasses the service is still rejected by the trigger.
+Tests: a race of two simultaneous requests ends with exactly one `201` and one `409`; a raw `INSERT` that bypasses the service is still rejected by the trigger. The same two tests exist for moving.
 
 ## Rules and decisions
 
@@ -40,13 +41,15 @@ Tests: a race of two simultaneous requests ends with exactly one `201` and one `
 | :-- | :-- |
 | Who books | `customer` and `consultant` roles (a consultant may book others, never themselves) |
 | Who cancels | the customer or the consultant of that booking, before it starts. Others get `404` |
-| Deactivating a service | existing bookings stay; no new ones |
-| Suspending a consultant | their future sessions are cancelled in the same batch, with a reason the customer sees. Unsuspending does not restore them |
+| Who reschedules | the customer or the consultant, before it starts, to a slot of `GET /bookings/{id}/slots`. Price and commission do not change. If both move it at once, the last one wins and both moves are announced |
+| Deactivating a service | existing bookings stay and can still be moved; no new ones |
+| Suspending a consultant | their future sessions are cancelled in the same batch, with a reason the customer sees, and both people get a message. Unsuspending does not restore them |
 | Which slots are shown | only times when both the consultant and the viewer are free |
 | Customer double booking | prevented by a second trigger (`migrations/003_customer_overlap.sql`), `409 CUSTOMER_BUSY` |
-| Not built | payments, reminders, rescheduling (cancel + rebook), buffers between slots, lead-time limits, recurring bookings |
+| Messages | booked, moved, cancelled: both people. Reminder: both, one hour before, only if that is still in the future. Times are in the consultant's zone with the zone written out, because customers have no stored zone |
+| Not built | payments, buffers between slots, lead-time limits, recurring bookings |
 
 ## API
 
 `GET /services/catalog`, `GET|POST /services`, `DELETE /services/{id}`, `GET|PUT /availability/mine`,
-`GET /bookings/slots`, `POST /bookings`, `GET /bookings`, `POST /bookings/{id}/cancel`. See `/docs`.
+`GET /bookings/slots`, `POST /bookings`, `GET /bookings`, `GET /bookings/{id}/slots`, `POST /bookings/{id}/reschedule`, `POST /bookings/{id}/cancel`. See `/docs`.
