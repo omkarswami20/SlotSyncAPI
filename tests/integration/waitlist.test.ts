@@ -70,6 +70,20 @@ const runOut = (c: TestContext, id: string) =>
     args: [Date.now() - 1, id],
   });
 
+describe('the days that can be booked', () => {
+  it('are named with the free times, so that a full day differs from a day off', async () => {
+    const { host } = await fullDay();
+    const { agent } = await person(ctx);
+    const url = `/api/v1/bookings/slots?consultantId=${host.id}&serviceId=${host.serviceId}&from=${SLOT_DAY}&to=${SLOT_DAY}`;
+    const full = await agent.get(url).expect(200);
+    expect(full.body).toMatchObject({ slots: [], bookableDates: [SLOT_DAY] });
+    const none = { timezone: 'UTC', rules: [] };
+    await host.agent.put('/api/v1/availability/mine').send(none).expect(200);
+    const off = await agent.get(url).expect(200);
+    expect(off.body).toMatchObject({ slots: [], bookableDates: [] });
+  });
+});
+
 describe('joining the waitlist', () => {
   it('is for a full working day, once, and not for yourself', async () => {
     const host = await openConsultant(ctx, 'rules-host@example.com');

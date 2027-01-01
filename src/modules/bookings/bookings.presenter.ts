@@ -28,7 +28,14 @@ export const presentBooking = (b: Booking, viewerId: string) => ({
   review: b.review && { ...b.review, createdAt: iso(b.review.createdAt) },
 });
 
-export const presentSlots = ({ timezone, slots }: { timezone: string | null; slots: Slot[] }) => ({
+interface SlotList {
+  timezone: string | null;
+  slots: Slot[];
+  bookableDates: string[];
+}
+
+export const presentSlots = ({ timezone, slots, bookableDates }: SlotList) => ({
   timezone,
+  bookableDates,
   slots: slots.map((s) => ({ startAt: iso(s.startAt), endAt: iso(s.endAt) })),
 });

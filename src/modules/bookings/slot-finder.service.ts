@@ -1,7 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { CLOCK, type Clock } from '../../common/clock.ts';
 import { AppError, badRequest, conflict, notFound } from '../../common/errors.ts';
-import { addDays, parseLocalDate, type LocalDate } from '../../common/time.ts';
+import {
+  addDays,
+  formatLocalDate,
+  parseLocalDate,
+  toLocal,
+  type LocalDate,
+} from '../../common/time.ts';
 import { AvailabilityService } from '../availability/availability.service.ts';
 import { MAX_RANGE_DAYS, type Slot } from '../availability/slots.ts';
 import { ServicesService } from '../services/services.service.ts';
@@ -62,14 +68,15 @@ export class SlotFinder {
     return service;
   }
 
-  /** The free slots between two calendar dates from a query string. */
+  /** The free slots between two calendar dates from a query string, and the days that have any slot at all. */
   async between(search: SlotSearch, dates: { from: string; to: string }) {
     const from = parseLocalDate(dates.from);
     const to = parseLocalDate(dates.to);
     if (!from || !to) throw badRequest('Dates must be YYYY-MM-DD.');
     try {
-      const { timezone, free } = await this.find(search, from, to);
-      return { timezone, slots: free };
+      const { timezone, allowed, free } = await this.find(search, from, to);
+      const dayOf = (slot: Slot) => formatLocalDate(toLocal(slot.startAt, timezone!).date);
+      return { timezone, slots: free, bookableDates: [...new Set(allowed.map(dayOf))] };
     } catch (err) {
       if (err instanceof RangeError) {
         throw badRequest(

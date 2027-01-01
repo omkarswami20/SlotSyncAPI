@@ -353,6 +353,12 @@ export const schemas = {
     properties: {
       timezone: { type: 'string', nullable: true },
       slots: { type: 'array', items: ref('Slot') },
+      bookableDates: {
+        type: 'array',
+        items: { type: 'string', format: 'date' },
+        description:
+          "Days with at least one time that can be booked or is taken, in the consultant's time zone. Such a day without free slots is full; any other day has no sessions.",
+      },
     },
   },
   Booking: {

@@ -93,6 +93,8 @@ describe('booking flow', () => {
     const before = await customer.get(slotsUrl(c.id, c.serviceId)).expect(200);
     expect(before.body.timezone).toBe('Asia/Kolkata');
     expect(before.body.slots.length).toBe(9); // 3 slots/day x 3 days
+    expect(before.body.bookableDates).toHaveLength(3);
+    expect(before.body.bookableDates).toEqual(expect.arrayContaining([FROM, TO]));
     const slot = before.body.slots[0] as { startAt: string; endAt: string };
 
     const booked = await customer

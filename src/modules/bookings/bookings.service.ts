@@ -62,8 +62,8 @@ export class BookingsService {
   /** Times this booking can move to: both people are free, not counting the booking itself. */
   async listRescheduleSlots(user: AuthUser, id: string, input: RescheduleSlotsQuery) {
     const booking = await this.requireOwn(user, id);
-    const { timezone, slots } = await this.slots.between(moveSearch(booking), input);
-    return { timezone, slots: slots.filter((s) => s.startAt !== booking.startAt) };
+    const found = await this.slots.between(moveSearch(booking), input);
+    return { ...found, slots: found.slots.filter((s) => s.startAt !== booking.startAt) };
   }
 
   async book(
