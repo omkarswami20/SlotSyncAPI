@@ -10,7 +10,7 @@ export interface Offering {
   active: boolean;
 }
 
-/** What a customer sees of a consultant. Headline and bio come from the approved application. */
+/** What a customer sees of a consultant. */
 export interface CatalogConsultant {
   id: string;
   fullName: string;
@@ -81,13 +81,9 @@ export class ServicesRepository {
   /** Active consultants that offer at least one active service, with those services. */
   async catalog(): Promise<CatalogConsultant[]> {
     const res = await this.db.execute(
-      `SELECT s.*, u.full_name, a.headline, a.bio FROM services s
-         JOIN users u ON u.id = s.consultant_id AND u.status = 'active'
-         JOIN user_roles r ON r.user_id = u.id AND r.role = 'consultant'
-         LEFT JOIN consultant_applications a ON a.id = (
-           SELECT id FROM consultant_applications
-           WHERE user_id = u.id AND status = 'approved' ORDER BY reviewed_at DESC LIMIT 1)
-         WHERE s.active = 1 ORDER BY u.full_name, s.created_at`,
+      `SELECT s.*, c.full_name, c.headline, c.bio FROM services s
+         JOIN listed_consultants c ON c.id = s.consultant_id
+         WHERE s.active = 1 ORDER BY c.full_name, s.created_at`,
     );
     const byConsultant = new Map<string, CatalogConsultant>();
     for (const row of res.rows) {

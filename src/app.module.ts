@@ -15,6 +15,7 @@ import { SessionAuthGuard } from './modules/auth/session-auth.guard.ts';
 import { AvailabilityModule } from './modules/availability/availability.module.ts';
 import { BookingsModule } from './modules/bookings/bookings.module.ts';
 import { ConsultantsModule } from './modules/consultants/consultants.module.ts';
+import { DirectoryModule } from './modules/directory/directory.module.ts';
 import { HealthModule } from './modules/health/health.module.ts';
 import { NotificationsModule } from './modules/notifications/notifications.module.ts';
 import { ServicesModule } from './modules/services/services.module.ts';
@@ -25,6 +26,7 @@ const features = [
   AuthModule,
   ConsultantsModule,
   ServicesModule,
+  DirectoryModule,
   AvailabilityModule,
   NotificationsModule,
   BookingsModule,

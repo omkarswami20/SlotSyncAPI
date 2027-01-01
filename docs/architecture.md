@@ -58,7 +58,7 @@ src/
   common/                  errors, types, time zones, permission table, rate limiters,
                            decorators/ guards/ filters/ pipes/ middleware/
   config/ db/ logging/     env, libSQL client + transactions + migrations, pino
-  modules/                 users, auth, consultants, services, availability, bookings, notifications, admin, ai, health
+  modules/                 users, auth, consultants (applications), directory (public profiles), services, availability, bookings, notifications, admin, ai, health
   openapi/                 documentation decorators, response schemas, Swagger UI
   scripts/                 migrate, seed:admin
 ```
@@ -79,7 +79,8 @@ src/
 | `user_roles` | roles per user (`customer`, `applicant`, `consultant`, `admin`) |
 | `sessions` | SHA-256 hash of the session token, user, expiry; indexed by user and expiry |
 | `consultant_applications` | customer -> consultant request with status pending / approved / rejected |
-| `consultant_profiles` | a consultant's IANA time zone (empty until set), buffer and minimum notice |
+| `consultant_profiles` | a consultant's IANA time zone (empty until set), buffer and minimum notice, headline and bio |
+| `listed_consultants` (view) | who may appear to customers, and with which text. Used by the catalog and the public profile, so the rule exists once |
 | `services` | what a consultant offers: name, duration and fee |
 | `availability_rules` | weekly working hours as local minutes, overlap guarded by a trigger |
 | `availability_exceptions`, `availability_exception_hours` | one date that does not follow the weekly hours; no hours means blocked |

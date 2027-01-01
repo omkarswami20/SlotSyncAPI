@@ -60,6 +60,7 @@ A consultant account without the customer role cannot book.
 | Suspending | a consultant's future bookings are cancelled with a reason; unsuspending does not restore them |
 | Cancelling | only the two parties, only before the start; a cancelled booking never comes back |
 | Rescheduling | only the two parties, only before the start, to a slot the server offers; same price; refused means unchanged |
+| Public profile | name, headline, bio and active services, open without a login so the link can be shared. Headline and bio start as the text of the approved application. Hidden for suspended consultants and those without an active service. Never an email address |
 | Messages | both people hear about a booked, moved or cancelled session, and get a reminder one hour before |
 | Money | stored in paise; commission is 6% by default; price and commission are copied onto the booking |
 | Privacy | commission and earnings on a booking are shown to its consultant only; other people's bookings return 404 |
@@ -75,7 +76,7 @@ A consultant account without the customer role cannot book.
 | Services | create, list, deactivate, fee | edit, reactivate, description, category |
 | Availability | weekly hours, time zone, daylight saving, days off, days with other hours, buffer, minimum notice | how far ahead, per consultant |
 | Booking | slots, book, list in pages, reschedule, cancel, race safety | detail, more filters, completed, no-show |
-| Discovery | catalog, AI search | search, filters, public profile, reviews |
+| Discovery | catalog, AI search, public profile | search, filters, reviews, skills and languages |
 | Messages | booking messages in the app and by email, reminders, retry of failed ones | calendar file, preferences |
 | Money | fee and commission recorded | payment, refund, payouts |
 | Admin | users, suspend, applications, earnings total | dashboard, booking list, audit log |
@@ -83,7 +84,7 @@ A consultant account without the customer role cannot book.
 
 ## 6. APIs that exist today
 
-Base path `/api/v1`, except health. 41 documented endpoints.
+Base path `/api/v1`, except health. 44 documented endpoints.
 
 | Method and path | Who | Purpose |
 | :-- | :-- | :-- |
@@ -96,6 +97,8 @@ Base path `/api/v1`, except health. 41 documented endpoints.
 | `POST /consultant-applications` | customer, applicant | apply |
 | `GET /consultant-applications/mine` | customer, applicant, consultant | my applications |
 | `GET /services/catalog` | customer | consultants and their services |
+| `GET /consultants/{id}` | anyone | public profile |
+| `GET`, `PUT /consultants/me/profile` | consultant | my headline and bio |
 | `GET /services/mine`, `POST /services` | consultant | list or add a service |
 | `DELETE /services/{id}` | consultant | deactivate a service |
 | `GET /availability/mine`, `PUT /availability/mine` | consultant | read or replace weekly hours |
@@ -153,7 +156,7 @@ Technical notes:
 | `PATCH /services/{id}` | edit name, duration, fee, description; reactivate |
 | `GET`, `POST /availability/exceptions`, `DELETE /availability/exceptions/{id}` | done: days off and one-time other hours |
 | `GET`, `PUT /availability/settings` | done: buffer minutes, minimum notice. Pending: how far ahead people can book |
-| `GET`, `PUT /consultants/me/profile` | headline, bio, skills, languages |
+| `GET`, `PUT /consultants/me/profile` | done: headline, bio. Pending: skills, languages |
 
 - [ ] A fee change never changes an existing booking.
 - [x] A day off removes its slots at once; existing bookings stay and are returned as conflicts.
@@ -166,12 +169,12 @@ Technical note: a buffer checked only in the service can lose a race, so the dat
 | API | Purpose |
 | :-- | :-- |
 | `GET /consultants?q=&skill=&language=&minPrice=&maxPrice=&minRating=&page=` | search |
-| `GET /consultants/{id}` | public profile, services, rating |
+| `GET /consultants/{id}` | done: public profile, services |
 | `POST /bookings/{id}/review`, `GET /consultants/{id}/reviews` | rate and read |
 
 - [ ] One review per completed booking, 1 to 5 stars, by its customer only.
-- [ ] Suspended consultants and those without active services do not appear.
-- [ ] No email address appears in any public reply.
+- [x] Suspended consultants and those without active services do not appear.
+- [x] No email address appears in any public reply.
 
 ### M4. Account recovery and messages (P1)
 | API | Purpose |
@@ -236,7 +239,7 @@ Recurring bookings, coupons, waiting list, Google Calendar sync, WhatsApp messag
 | Milestone | Change |
 | :-- | :-- |
 | M1 | `bookings`: more statuses |
-| M2 | headline and bio on `consultant_profiles`; skills and languages; service description |
+| M2 | skills and languages; service description |
 | M3 | `reviews` |
 | M4 | `account_tokens`; `users.email_verified_at` |
 | M5 | `payments`, `payouts`, `webhook_events` |

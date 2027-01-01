@@ -19,6 +19,8 @@ Free-tier facts change. Re-check provider pages before relying on them.
   - With `COOKIE_SAMESITE=none` (frontend on another site) the cookie is sent cross-site, so the `Origin` check is the only defence. In that mode a write that carries a cookie **must** also send an `Origin` header, and it must be allow-listed. Browsers always do this; scripts using a copied cookie without `Origin` are refused.
 - Suspended users and password changes revoke sessions immediately. A role change takes effect on the next request because roles are read from the database on every request.
 
+- Public profiles can be read without a login (name, headline, bio, services). Reading is limited to 120 requests a minute per address, and the list of all consultants needs an account.
+
 ## Operations
 - Migrations are **forward only**: there is no rollback. To undo a change, write a new migration. Test migrations on a copy of the data (or a Turso branch) before production.
 - Expired sessions are pruned at startup and then hourly by a background job inside the web process. With several instances every instance runs it, which is harmless but redundant.

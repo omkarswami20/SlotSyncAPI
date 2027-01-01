@@ -120,6 +120,8 @@ Interactive docs with request examples: `/docs` (Swagger UI) and `/openapi.json`
 | POST        | `/auth/change-password`                                 | logged in            |
 | POST        | `/consultant-applications`                              | customer             |
 | GET         | `/consultant-applications/mine`                         | customer, consultant |
+| GET         | `/consultants/:id` (public profile)                     | anyone               |
+| GET / PUT   | `/consultants/me/profile` (headline, bio)               | consultant           |
 | GET         | `/services/catalog`                                     | customer, consultant |
 | GET / POST  | `/services/mine`, `/services`                           | consultant           |
 | DELETE      | `/services/:id` (deactivate)                            | consultant           |
@@ -218,7 +220,7 @@ src/
   common/                errors, time zone helpers, permission table, decorators, guards, filter, Zod pipe
   config/ db/ logging/   env validation, libSQL client and migrations, pino; each with its Nest module
   modules/<name>/        <name>.module, .controller, .service, .repository, .schemas
-                         users, auth, consultants, services, availability, bookings, notifications, admin, ai, health
+                         users, auth, consultants, directory, services, availability, bookings, notifications, admin, ai, health
   openapi/               documentation decorators, response schemas, Swagger UI
   scripts/               migrate, seed:admin
 migrations/              plain .sql files, applied in order and recorded

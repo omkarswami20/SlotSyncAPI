@@ -65,6 +65,8 @@ export function createLimiters(enabled: boolean) {
     notifications: [
       limiter({ windowMs: MINUTE, limit: 120, key: (req) => req.user?.id ?? clientIp(req) }),
     ],
+    // No login needed, so nothing else slows down a script that copies every profile.
+    publicPages: [limiter({ windowMs: MINUTE, limit: 120 })],
     register: [limiter({ windowMs: 60 * MINUTE, limit: 20 })],
   } satisfies Record<string, RequestHandler[]>;
 }

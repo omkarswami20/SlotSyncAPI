@@ -97,21 +97,35 @@ export const schemas = {
     type: 'object',
     properties: { services: { type: 'array', items: ref('Service') } },
   },
+  Consultant: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      fullName: { type: 'string' },
+      headline: { type: 'string', nullable: true },
+      bio: { type: 'string', nullable: true },
+      services: { type: 'array', items: ref('Service') },
+    },
+  },
+  ConsultantEnvelope: { type: 'object', properties: { consultant: ref('Consultant') } },
+  ProfileEnvelope: {
+    type: 'object',
+    properties: {
+      profile: {
+        type: 'object',
+        properties: {
+          headline: { type: 'string', nullable: true },
+          bio: { type: 'string', nullable: true },
+        },
+      },
+    },
+  },
   Catalog: {
     type: 'object',
     properties: {
       consultants: {
         type: 'array',
-        items: {
-          type: 'object',
-          properties: {
-            id: { type: 'string', format: 'uuid' },
-            fullName: { type: 'string' },
-            headline: { type: 'string', nullable: true },
-            bio: { type: 'string', nullable: true },
-            services: { type: 'array', items: ref('Service') },
-          },
-        },
+        items: ref('Consultant'),
       },
     },
   },

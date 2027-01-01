@@ -13,6 +13,7 @@ export type Permission =
   | 'catalog:read'
   | 'service:manage'
   | 'availability:manage'
+  | 'profile:manage'
   | 'booking:create'
   | 'booking:read_own'
   | 'booking:cancel'
@@ -52,6 +53,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'consultant_application:read_own',
     'service:manage',
     'availability:manage',
+    'profile:manage',
     // No booking:create or catalog:read: booking needs a customer account.
     'booking:read_own',
     'booking:cancel',

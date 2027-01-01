@@ -28,6 +28,10 @@ export class ServicesService {
     if (!(await this.services.deactivate(id, consultantId))) throw notFound('Service not found.');
   }
 
+  async listActive(consultantId: string) {
+    return (await this.services.listForConsultant(consultantId)).filter((s) => s.active);
+  }
+
   catalog() {
     return this.services.catalog();
   }
