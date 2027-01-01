@@ -61,6 +61,8 @@ describe('API documentation', () => {
         'PUT /bookings/{id}/meeting-link',
         'GET /consultants/me/profile',
         'PUT /consultants/me/profile',
+        'GET /consultants/me/earnings',
+        'GET /consultants/me/earnings.csv',
         'GET /services/catalog',
         'GET /services/mine',
         'POST /services',

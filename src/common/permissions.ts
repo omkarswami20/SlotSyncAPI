@@ -23,7 +23,8 @@ export type Permission =
   | 'review:create'
   | 'notification:read_own'
   | 'notification:manage_failed'
-  | 'earnings:read';
+  | 'earnings:read'
+  | 'earnings:read_own';
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   customer: [
@@ -60,6 +61,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'service:manage',
     'availability:manage',
     'profile:manage',
+    'earnings:read_own',
     // No booking:create or catalog:read: booking needs a customer account.
     'booking:read_own',
     'booking:cancel',

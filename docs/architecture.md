@@ -58,7 +58,7 @@ src/
   common/                  errors, types, time zones, permission table, rate limiters,
                            decorators/ guards/ filters/ pipes/ middleware/
   config/ db/ logging/     env, libSQL client + transactions + migrations, pino
-  modules/                 users, auth, consultants (applications), directory (public profiles), reviews, services, availability, bookings, notifications, admin, ai, health
+  modules/                 users, auth, consultants (applications), directory (public profiles), reviews, earnings, services, availability, bookings, notifications, admin, ai, health
   openapi/                 documentation decorators, response schemas, Swagger UI
   scripts/                 migrate, seed:admin
 ```

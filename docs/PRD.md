@@ -61,6 +61,7 @@ A consultant account without the customer role cannot book.
 | Cancelling | only the two parties, only before the start; a cancelled booking never comes back |
 | Rescheduling | only the two parties, only before the start, to a slot the server offers; same price; refused means unchanged |
 | Public profile | name, headline, bio and active services, open without a login so the link can be shared. Headline and bio start as the text of the approved application. Hidden for suspended consultants and those without an active service. Never an email address |
+| Earnings | a consultant sees fees, platform part and own part of confirmed sessions that have ended, by month and by service, for one year. Month and year follow the start of the session in the consultant's time zone. Running and future sessions are shown apart. The CSV has one line per session, and text that looks like a formula gets an apostrophe in front |
 | Session details | the customer writes what they want to discuss (at most 1000 characters), the consultant sets a meeting link (https only). Only these two people see them, admins do not. Both can change until the session ends, also while it runs. No message is sent about a change |
 | Calendar file | each booking as an `.ics` file, for its two people only, with UTC times and no email address. A moved or cancelled booking stays the same calendar event with a higher number. It is a download: calendars do not follow changes by themselves |
 | Search | words in the service, the name or the headline (all must occur), price, duration, minimum rating; sorted by name, price or rating; at most 50 a page. Filters apply to single services, and only matching services are shown. With a minimum rating, people without reviews are left out. The rating filter uses the rounded average that is shown |
@@ -89,7 +90,7 @@ A consultant account without the customer role cannot book.
 
 ## 6. APIs that exist today
 
-Base path `/api/v1`, except health. 53 documented endpoints.
+Base path `/api/v1`, except health. 55 documented endpoints.
 
 | Method and path | Who | Purpose |
 | :-- | :-- | :-- |
@@ -111,6 +112,7 @@ Base path `/api/v1`, except health. 53 documented endpoints.
 | `PUT /bookings/{id}/meeting-link` | the consultant | link of the online meeting |
 | `POST /bookings/{id}/review` | the customer | review a past session |
 | `GET`, `PUT /consultants/me/profile` | consultant | my headline and bio |
+| `GET /consultants/me/earnings?year=`, `GET /consultants/me/earnings.csv?year=` | consultant | what I earned, and as a file |
 | `GET /services/mine`, `POST /services` | consultant | list or add a service |
 | `DELETE /services/{id}` | consultant | deactivate a service |
 | `GET /availability/mine`, `PUT /availability/mine` | consultant | read or replace weekly hours |
@@ -212,7 +214,7 @@ Razorpay in test mode.
 | :-- | :-- |
 | `POST /bookings/{id}/payment-order` | start a payment |
 | `POST /webhooks/razorpay` | payment result |
-| `GET /consultants/me/earnings` | earned, pending and paid out |
+| `GET /consultants/me/earnings` | done: earned and still to come. Pending: paid out |
 | `GET /admin/payouts`, `POST /admin/payouts/{id}/mark-paid` | track payouts made by hand |
 
 - [ ] A booking is confirmed by the verified webhook, never by the browser alone.

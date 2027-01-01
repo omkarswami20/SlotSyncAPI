@@ -27,6 +27,8 @@ Free-tier facts change. Re-check provider pages before relying on them.
 
 - Nobody is told when the agenda or the meeting link changes. The message contract has no type for it, so both people see it on their bookings page.
 
+- Earnings are the agreed fees of sessions that ended. SlotSync takes no payments, and it does not know whether a session really took place.
+
 ## Operations
 - Migrations are **forward only**: there is no rollback. To undo a change, write a new migration. Test migrations on a copy of the data (or a Turso branch) before production.
 - Expired sessions are pruned at startup and then hourly by a background job inside the web process. With several instances every instance runs it, which is harmless but redundant.

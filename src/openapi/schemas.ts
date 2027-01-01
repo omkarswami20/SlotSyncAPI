@@ -22,6 +22,12 @@ const review = {
   comment: { type: 'string', nullable: true },
   createdAt: { type: 'string', format: 'date-time' },
 };
+const money = {
+  sessions: { type: 'integer' },
+  grossInr: { type: 'number', description: 'What customers were charged' },
+  commissionInr: { type: 'number', description: 'The part of the platform' },
+  netInr: { type: 'number', description: 'The part of the consultant' },
+};
 const timeRange = {
   type: 'object',
   properties: {
@@ -148,6 +154,34 @@ export const schemas = {
     properties: {
       agenda: { type: 'string', nullable: true },
       meetingLink: { type: 'string', format: 'uri', nullable: true },
+    },
+  },
+  EarningsSummary: {
+    type: 'object',
+    properties: {
+      year: { type: 'integer' },
+      timezone: { type: 'string', example: 'Asia/Kolkata' },
+      years: { type: 'array', items: { type: 'integer' }, description: 'Years to choose from' },
+      earned: { type: 'object', properties: money },
+      upcoming: { type: 'object', properties: money },
+      months: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { month: { type: 'string', example: '2030-01' }, ...money },
+        },
+      },
+      services: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            name: { type: 'string' },
+            ...money,
+          },
+        },
+      },
     },
   },
   FavouriteState: { type: 'object', properties: { favourite: { type: 'boolean' } } },

@@ -16,6 +16,7 @@ import { AvailabilityModule } from './modules/availability/availability.module.t
 import { BookingsModule } from './modules/bookings/bookings.module.ts';
 import { ConsultantsModule } from './modules/consultants/consultants.module.ts';
 import { DirectoryModule } from './modules/directory/directory.module.ts';
+import { EarningsModule } from './modules/earnings/earnings.module.ts';
 import { HealthModule } from './modules/health/health.module.ts';
 import { NotificationsModule } from './modules/notifications/notifications.module.ts';
 import { ReviewsModule } from './modules/reviews/reviews.module.ts';
@@ -32,6 +33,7 @@ const features = [
   NotificationsModule,
   BookingsModule,
   ReviewsModule,
+  EarningsModule,
   AdminModule,
   AiModule,
   PrivatePathsModule, // must stay last, see the module
