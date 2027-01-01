@@ -135,6 +135,21 @@ describe('login / me / logout', () => {
   });
 });
 
+describe('a page that still shows somebody else', () => {
+  it('is refused, and nothing changes', async () => {
+    const { user: first } = await signedUpAgent(ctx, 'shown@example.com');
+    const { agent, user: second } = await signedUpAgent(ctx, 'logged-in@example.com');
+    const res = await agent
+      .patch('/api/v1/auth/me')
+      .set('X-Account-Id', first.id)
+      .send({ fullName: 'Wrong Person' })
+      .expect(409);
+    expect(res.body.error.code).toBe('ACCOUNT_CHANGED');
+    const me = await agent.get('/api/v1/auth/me').set('X-Account-Id', second.id).expect(200);
+    expect(me.body.user.fullName).not.toBe('Wrong Person');
+  });
+});
+
 describe('errors', () => {
   it('returns the JSON error format for unknown API routes and bad JSON', async () => {
     const nf = await request(ctx.app).get('/api/v1/nope').expect(404);

@@ -7,6 +7,19 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 // src/db -> project root /migrations (works from src/ with tsx and from dist/ after build)
 const defaultDir = path.resolve(here, '..', '..', 'migrations');
 
+/**
+ * The file and the note that it ran, in one transaction. If they were separate, a crash in between
+ * would run the file again at the next start, which fails, and the server could never start again.
+ */
+function withRecord(sql: string, file: string): string {
+  const name = file.replaceAll("'", "''");
+  const record = `INSERT INTO schema_migrations (name, applied_at) VALUES ('${name}', ${Date.now()});`;
+  const ownCommit = /\bCOMMIT;\s*$/;
+  return ownCommit.test(sql)
+    ? sql.replace(ownCommit, () => `${record}\nCOMMIT;`)
+    : `BEGIN;\n${sql}\n${record}\nCOMMIT;`;
+}
+
 /** Applies every migrations/*.sql file once, in filename order, and records it. */
 export async function runMigrations(db: Db, dir: string = defaultDir): Promise<string[]> {
   await db.execute(
@@ -25,11 +38,7 @@ export async function runMigrations(db: Db, dir: string = defaultDir): Promise<s
     if (applied.has(file)) continue;
     const sql = await readFile(path.join(dir, file), 'utf8');
     // executeMultiple handles triggers and multi-statement files.
-    await db.executeMultiple(sql);
-    await db.execute({
-      sql: 'INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)',
-      args: [file, Date.now()],
-    });
+    await db.executeMultiple(withRecord(sql, file));
     ran.push(file);
   }
   return ran;

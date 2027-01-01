@@ -17,6 +17,7 @@ export const ERROR_STATUS = {
   // 404: does not exist, or is not yours
   NOT_FOUND: 404,
   // 409: valid, but it conflicts with the current state
+  ACCOUNT_CHANGED: 409,
   EMAIL_TAKEN: 409,
   APPLICATION_PENDING: 409,
   ALREADY_REVIEWED: 409,

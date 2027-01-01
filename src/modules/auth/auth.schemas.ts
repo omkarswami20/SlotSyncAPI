@@ -3,13 +3,19 @@ import { applicationSchema } from '../consultants/consultants.schemas.ts';
 
 const email = z.string().trim().toLowerCase().email('Enter a valid email address.').max(254);
 
+const fullName = z
+  .string()
+  .trim()
+  .min(2, 'Enter your full name.')
+  .max(80, 'Use at most 80 characters.');
+
 const password = z
   .string()
   .min(8, 'Password must be at least 8 characters.')
   .max(128, 'Password is too long.');
 
 export const registerSchema = z.object({
-  fullName: z.string().trim().min(2, 'Enter your full name.').max(80),
+  fullName,
   email,
   password,
 });
@@ -27,7 +33,7 @@ export const changePasswordSchema = z.object({
 });
 
 export const updateProfileSchema = z.object({
-  fullName: z.string().trim().min(2).max(80),
+  fullName,
 });
 
 export type RegisterInput = z.output<typeof registerSchema>;
