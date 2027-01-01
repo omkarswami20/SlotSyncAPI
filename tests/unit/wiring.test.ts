@@ -40,7 +40,7 @@ describe('module wiring', () => {
     );
   });
 
-  it('asks for a login on a route that declares nothing', async () => {
+  it('refuses everybody on a route that declares nothing', async () => {
     @Controller('undeclared')
     class UndeclaredController {
       @Get()
@@ -59,8 +59,13 @@ describe('module wiring', () => {
     const app = testingModule.createNestApplication<NestExpressApplication>(appOptions);
     configureApp(app);
     await app.init();
-    const res = await request(app.getHttpServer()).get('/undeclared');
-    expect(res.status).toBe(401);
+    const agent = request.agent(app.getHttpServer());
+    await agent.get('/undeclared').expect(401);
+    await agent
+      .post('/api/v1/auth/register')
+      .send({ fullName: 'Test User', email: 'curious@example.com', password: 'Passw0rd!long' })
+      .expect(201);
+    await agent.get('/undeclared').expect(403);
     await app.close();
   });
 });

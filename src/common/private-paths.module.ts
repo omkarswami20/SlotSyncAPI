@@ -1,6 +1,7 @@
 import { All, Controller, Module, Next } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import type { NextFunction } from 'express';
+import { RequirePermission } from './decorators/require-permission.decorator.ts';
 
 /**
  * Under these paths even an unknown route needs a login: 401 for anonymous callers, 404 for the
@@ -20,6 +21,7 @@ import type { NextFunction } from 'express';
 ])
 class PrivatePathsController {
   @All(['', '*path'])
+  @RequirePermission('me:read') // every role has it: whoever is logged in gets the 404
   unknownRoute(@Next() next: NextFunction): void {
     next();
   }
