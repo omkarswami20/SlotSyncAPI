@@ -20,7 +20,7 @@ export interface CatalogConsultant {
   services: Offering[];
 }
 
-const toOffering = (r: Record<string, unknown>): Offering => ({
+export const toOffering = (r: Record<string, unknown>): Offering => ({
   id: String(r.id),
   consultantId: String(r.consultant_id),
   name: String(r.name),

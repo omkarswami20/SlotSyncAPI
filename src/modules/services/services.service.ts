@@ -4,6 +4,9 @@ import { conflict, notFound } from '../../common/errors.ts';
 import { ServicesRepository } from './services.repository.ts';
 import type { CreateServiceInput } from './services.schemas.ts';
 
+/** For modules that join services into their own queries. */
+export { toOffering, type Offering } from './services.repository.ts';
+
 const MAX_ACTIVE_SERVICES = 20;
 
 /** What a consultant sells: named services with a duration and a fee. Also the catalog. */

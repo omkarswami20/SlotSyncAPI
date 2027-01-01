@@ -61,6 +61,7 @@ A consultant account without the customer role cannot book.
 | Cancelling | only the two parties, only before the start; a cancelled booking never comes back |
 | Rescheduling | only the two parties, only before the start, to a slot the server offers; same price; refused means unchanged |
 | Public profile | name, headline, bio and active services, open without a login so the link can be shared. Headline and bio start as the text of the approved application. Hidden for suspended consultants and those without an active service. Never an email address |
+| Search | words in the service, the name or the headline (all must occur), price, duration, minimum rating; sorted by name, price or rating; at most 50 a page. Filters apply to single services, and only matching services are shown. With a minimum rating, people without reviews are left out. The rating filter uses the rounded average that is shown |
 | Reviews | 1 to 5 stars with optional text (at most 1000 characters), one per session, by its customer, after the end of a confirmed session. Cannot be changed or removed. Everybody can read them, with the first name of the author only. The average has one decimal |
 | Messages | both people hear about a booked, moved or cancelled session, and get a reminder one hour before |
 | Money | stored in paise; commission is 6% by default; price and commission are copied onto the booking |
@@ -77,7 +78,7 @@ A consultant account without the customer role cannot book.
 | Services | create, list, deactivate, fee | edit, reactivate, description, category |
 | Availability | weekly hours, time zone, daylight saving, days off, days with other hours, buffer, minimum notice | how far ahead, per consultant |
 | Booking | slots, book, list in pages, reschedule, cancel, race safety | detail, more filters, completed, no-show |
-| Discovery | catalog, AI search, public profile, reviews | search, filters, skills and languages |
+| Discovery | catalog, AI search, public profile, reviews, search with filters | skills and languages |
 | Messages | booking messages in the app and by email, reminders, retry of failed ones | calendar file, preferences |
 | Money | fee and commission recorded | payment, refund, payouts |
 | Admin | users, suspend, applications, earnings total | dashboard, booking list, audit log |
@@ -85,7 +86,7 @@ A consultant account without the customer role cannot book.
 
 ## 6. APIs that exist today
 
-Base path `/api/v1`, except health. 46 documented endpoints.
+Base path `/api/v1`, except health. 47 documented endpoints.
 
 | Method and path | Who | Purpose |
 | :-- | :-- | :-- |
@@ -97,7 +98,8 @@ Base path `/api/v1`, except health. 46 documented endpoints.
 | `POST /auth/change-password` | logged in | change password |
 | `POST /consultant-applications` | customer, applicant | apply |
 | `GET /consultant-applications/mine` | customer, applicant, consultant | my applications |
-| `GET /services/catalog` | customer | consultants and their services |
+| `GET /services/catalog` | customer | all consultants and their services at once; the web app uses `GET /consultants` |
+| `GET /consultants` | customer | search, filters, sorting, pages |
 | `GET /consultants/{id}` | anyone | public profile |
 | `GET /consultants/{id}/reviews` | anyone | reviews, in pages |
 | `POST /bookings/{id}/review` | the customer | review a past session |
@@ -171,7 +173,7 @@ Technical note: a buffer checked only in the service can lose a race, so the dat
 ### M3. Discovery and reviews (P2)
 | API | Purpose |
 | :-- | :-- |
-| `GET /consultants?q=&skill=&language=&minPrice=&maxPrice=&minRating=&page=` | search |
+| `GET /consultants?q=&minPrice=&maxPrice=&minDuration=&maxDuration=&minRating=&sort=&page=` | done. Pending: `skill`, `language` |
 | `GET /consultants/{id}` | done: public profile, services, rating |
 | `POST /bookings/{id}/review`, `GET /consultants/{id}/reviews` | done: rate and read |
 

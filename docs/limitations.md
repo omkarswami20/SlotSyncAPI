@@ -23,6 +23,8 @@ Free-tier facts change. Re-check provider pages before relying on them.
 
 - Reviews are published without a check, and nobody can remove one yet. An admin would need SQL.
 
+- The search compares text with `LIKE`, which reads every active service, and it ignores upper and lower case for English letters only. Fine for thousands of services; after that, SQLite's full-text index (FTS5) is the next step.
+
 ## Operations
 - Migrations are **forward only**: there is no rollback. To undo a change, write a new migration. Test migrations on a copy of the data (or a Turso branch) before production.
 - Expired sessions are pruned at startup and then hourly by a background job inside the web process. With several instances every instance runs it, which is harmless but redundant.

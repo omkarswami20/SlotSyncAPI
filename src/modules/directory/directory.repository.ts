@@ -12,7 +12,7 @@ export interface ListedConsultant {
 
 const text = (value: unknown) => (value == null ? null : String(value));
 
-const toListed = (r: Record<string, unknown>): ListedConsultant => ({
+export const toListed = (r: Record<string, unknown>): ListedConsultant => ({
   id: String(r.id),
   fullName: String(r.full_name),
   headline: text(r.headline),

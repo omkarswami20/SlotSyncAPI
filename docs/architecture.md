@@ -80,7 +80,7 @@ src/
 | `sessions` | SHA-256 hash of the session token, user, expiry; indexed by user and expiry |
 | `consultant_applications` | customer -> consultant request with status pending / approved / rejected |
 | `consultant_profiles` | a consultant's IANA time zone (empty until set), buffer and minimum notice, headline and bio |
-| `listed_consultants` (view) | who may appear to customers, and with which text. Used by the catalog and the public profile, so the rule exists once |
+| `listed_consultants` (view) | who may appear to customers, and with which text. Used by the catalog, the search and the public profile, so the rule exists once |
 | `services` | what a consultant offers: name, duration and fee |
 | `availability_rules` | weekly working hours as local minutes, overlap guarded by a trigger |
 | `availability_exceptions`, `availability_exception_hours` | one date that does not follow the weekly hours; no hours means blocked |

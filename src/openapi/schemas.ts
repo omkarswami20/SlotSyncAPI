@@ -143,6 +143,13 @@ export const schemas = {
       services: { type: 'array', items: ref('Service') },
     },
   },
+  ConsultantsPage: {
+    type: 'object',
+    properties: {
+      consultants: { type: 'array', items: ref('Consultant') },
+      ...pageNumbers,
+    },
+  },
   ConsultantEnvelope: { type: 'object', properties: { consultant: ref('Consultant') } },
   ProfileEnvelope: {
     type: 'object',
