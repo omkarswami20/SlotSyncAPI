@@ -36,6 +36,8 @@ export interface ReceivedCall {
   status: number | null;
 }
 
+/** Like the real service, it refuses fields it does not know. */
+const FIELDS = ['userRef', 'referenceId', 'type', 'recipient', 'title', 'message', 'sendAt'];
 const TYPES = ['booking.confirmed', 'booking.cancelled', 'booking.rescheduled', 'booking.reminder'];
 
 export class FakeService {
@@ -144,6 +146,7 @@ export class FakeService {
     const texts = [body.userRef, body.referenceId, recipient?.email, recipient?.name];
     const valid =
       idempotencyKey &&
+      Object.keys(body).every((field) => FIELDS.includes(field)) &&
       [...texts, body.title, body.message].every((t) => typeof t === 'string' && t.length > 0) &&
       TYPES.includes(String(body.type)) &&
       String(body.title).length <= 150 &&
