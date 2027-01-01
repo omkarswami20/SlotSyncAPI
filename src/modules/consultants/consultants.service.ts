@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { conflict, notFound } from '../../common/errors.ts';
+import { AppEvents } from '../../events/app-events.ts';
 import type { Actor } from '../audit/audit.service.ts';
 import { ConsultantsRepository, type ApplicationStatus } from './consultants.repository.ts';
 import type { ApplicationInput } from './consultants.schemas.ts';
@@ -8,7 +9,10 @@ import type { ApplicationInput } from './consultants.schemas.ts';
 /** Applications to become a consultant, and their review. */
 @Injectable()
 export class ConsultantsService {
-  constructor(private readonly applications: ConsultantsRepository) {}
+  constructor(
+    private readonly applications: ConsultantsRepository,
+    private readonly events: AppEvents,
+  ) {}
 
   async apply(userId: string, input: ApplicationInput) {
     const id = randomUUID();
@@ -37,6 +41,7 @@ export class ConsultantsService {
     if (!(await this.applications.approve(id, application.userId, reviewer))) {
       throw conflict('ALREADY_REVIEWED', 'This application was already reviewed.');
     }
+    this.events.publish({ name: 'account', userIds: [application.userId] });
   }
 
   async reject(reviewer: Actor, id: string): Promise<void> {
@@ -44,6 +49,7 @@ export class ConsultantsService {
     if (!(await this.applications.reject(id, application.userId, reviewer))) {
       throw conflict('ALREADY_REVIEWED', 'This application was already reviewed.');
     }
+    this.events.publish({ name: 'account', userIds: [application.userId] });
   }
 
   private async requireApplication(id: string) {

@@ -34,6 +34,7 @@ function buildDocument(app: NestExpressApplication): OpenAPIObject {
     .addTag('Reviews', 'Ratings by customers after a session')
     .addTag('Earnings', 'What a consultant earned')
     .addTag('Notifications', 'Messages about your bookings')
+    .addTag('Live updates', 'Server-Sent Events for open pages')
     .addTag('AI', 'Natural-language search (optional)')
     .addTag('Admin', 'Admin only: users, applications and failed notifications')
     .addCookieAuth(

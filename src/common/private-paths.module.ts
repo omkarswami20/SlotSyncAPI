@@ -8,7 +8,7 @@ import type { NextFunction } from 'express';
  * module, because Express takes the first route that matches.
  */
 @ApiExcludeController()
-@Controller(['admin', 'ai', 'availability', 'bookings', 'notifications', 'services'])
+@Controller(['admin', 'ai', 'availability', 'bookings', 'live', 'notifications', 'services'])
 class PrivatePathsController {
   @All(['', '*path'])
   unknownRoute(@Next() next: NextFunction): void {

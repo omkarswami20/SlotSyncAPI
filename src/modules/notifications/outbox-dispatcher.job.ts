@@ -3,6 +3,7 @@ import type { Logger } from 'pino';
 import { CLOCK, type Clock } from '../../common/clock.ts';
 import { RepeatingJob } from '../../common/repeating-job.ts';
 import { ENV, type Env } from '../../config/env.ts';
+import { AppEvents } from '../../events/app-events.ts';
 import { LOGGER } from '../../logging/logger.ts';
 import { NotiflowClient, NotiflowError } from './notiflow.client.ts';
 import { OutboxRepository, type OutboxRow } from './outbox.repository.ts';
@@ -19,6 +20,7 @@ export class OutboxDispatcherJob extends RepeatingJob {
   constructor(
     private readonly outbox: OutboxRepository,
     private readonly notiflow: NotiflowClient,
+    private readonly events: AppEvents,
     @Inject(ENV) private readonly env: Env,
     @Inject(CLOCK) private readonly now: Clock,
     @Inject(LOGGER) logger: Logger,
@@ -71,6 +73,10 @@ export class OutboxDispatcherJob extends RepeatingJob {
     }
     await this.outbox.markDelivered(seq);
     this.logger.info({ event: 'outbox.delivered', ...ids }, 'Message delivered');
+    // A planned reminder is not in the inbox before its time.
+    if (kind === 'send' && !payload.sendAt) {
+      this.events.publish({ name: 'notifications', userIds: [String(payload.userRef)] });
+    }
     return true;
   }
 }

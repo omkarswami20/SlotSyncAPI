@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { conflict } from '../../common/errors.ts';
 import { formatLocalDate, type LocalDate } from '../../common/time.ts';
+import { AppEvents } from '../../events/app-events.ts';
 import { AvailabilityRepository } from './availability.repository.ts';
 import { parseClock, type BookingRules, type ScheduleInput } from './availability.schemas.ts';
 import { ExceptionsRepository } from './exceptions.repository.ts';
@@ -17,6 +18,7 @@ export class AvailabilityService {
   constructor(
     private readonly availability: AvailabilityRepository,
     private readonly exceptions: ExceptionsRepository,
+    private readonly events: AppEvents,
   ) {}
 
   async getSchedule(consultantId: string): Promise<Schedule> {
@@ -45,6 +47,7 @@ export class AvailabilityService {
       }
       throw err;
     }
+    this.events.publish({ name: 'slots', consultantId });
     return this.getSchedule(consultantId);
   }
 
@@ -54,6 +57,7 @@ export class AvailabilityService {
 
   async setBookingRules(consultantId: string, rules: BookingRules): Promise<BookingRules> {
     await this.availability.saveBookingRules(consultantId, rules);
+    this.events.publish({ name: 'slots', consultantId });
     return this.getBookingRules(consultantId);
   }
 

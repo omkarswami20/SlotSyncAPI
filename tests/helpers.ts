@@ -12,11 +12,16 @@ import { appOptions, configureApp } from '../src/app.setup.ts';
 import { CLOCK, type Clock } from '../src/common/clock.ts';
 import { ENV, loadEnv } from '../src/config/env.ts';
 import { DB, type Db } from '../src/db/client.ts';
+import { LiveStreams } from '../src/modules/live/live-streams.service.ts';
 
 export interface TestContext {
   app: Express;
   db: Db;
   dir: string;
+  /** Starts a real HTTP server, for connections that stay open. Returns its address. */
+  listen: () => Promise<string>;
+  /** How many live connections the server holds. */
+  liveStreams: () => number;
   /** Stops the app and keeps the database. */
   stop: () => Promise<void>;
   /** Stops the app and deletes the database. */
@@ -52,6 +57,11 @@ export async function createTestContext(
     app: app.getHttpAdapter().getInstance(),
     db: app.get<Db>(DB),
     dir,
+    listen: async () => {
+      await app.listen(0, '127.0.0.1');
+      return (await app.getUrl()).replace('[::1]', '127.0.0.1');
+    },
+    liveStreams: () => app.get(LiveStreams, { strict: false }).count,
     stop: () => app.close(),
     cleanup: async () => {
       await app.close(); // also closes the database

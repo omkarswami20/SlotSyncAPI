@@ -43,6 +43,8 @@ const schema = z.object({
   // How often to look for messages to deliver, and the first wait after a failure (it doubles).
   OUTBOX_POLL_MS: z.coerce.number().int().min(10).default(1000),
   OUTBOX_RETRY_BASE_MS: z.coerce.number().int().min(10).default(1000),
+  // How often a quiet live connection gets a sign of life and its login session is checked.
+  LIVE_HEARTBEAT_MS: z.coerce.number().int().min(20).default(20_000),
   // The platform's share of every booking.
   PLATFORM_COMMISSION_PERCENT: z.coerce.number().min(0).max(50).default(6),
   // Production only: how many proxies stand between the visitor and this server. Too low and all

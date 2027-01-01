@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { CLOCK, type Clock } from '../../common/clock.ts';
 import { forbidden } from '../../common/errors.ts';
 import type { AuthUser } from '../../common/types.ts';
+import { AppEvents } from '../../events/app-events.ts';
 import { BookingsRepository } from './bookings.repository.ts';
 import { BookingsService } from './bookings.service.ts';
 
@@ -11,6 +12,7 @@ export class SessionDetailsService {
   constructor(
     private readonly bookings: BookingsService,
     private readonly repository: BookingsRepository,
+    private readonly events: AppEvents,
     @Inject(CLOCK) private readonly now: Clock,
   ) {}
 
@@ -33,6 +35,8 @@ export class SessionDetailsService {
     if (!(await this.repository.setDetails(id, change, this.now()))) {
       throw forbidden('This session is over or cancelled, so its details cannot be changed.');
     }
+    const userIds = [booking.customer.id, booking.consultant.id];
+    this.events.publish({ name: 'bookings', userIds, bookingId: id });
     const { agenda, meetingLink } = await this.bookings.requireOwn(user, id);
     return { agenda, meetingLink };
   }

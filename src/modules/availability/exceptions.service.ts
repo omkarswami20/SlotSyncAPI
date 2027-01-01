@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { CLOCK, type Clock } from '../../common/clock.ts';
 import { badRequest, conflict, notFound } from '../../common/errors.ts';
 import { addDays, formatLocalDate, parseLocalDate, toLocal } from '../../common/time.ts';
+import { AppEvents } from '../../events/app-events.ts';
 import { AvailabilityRepository } from './availability.repository.ts';
 import { parseClock } from './availability.schemas.ts';
 import {
@@ -25,6 +26,7 @@ export class ExceptionsService {
   constructor(
     private readonly exceptions: ExceptionsRepository,
     private readonly availability: AvailabilityRepository,
+    private readonly events: AppEvents,
     @Inject(CLOCK) private readonly now: Clock,
   ) {}
 
@@ -44,6 +46,7 @@ export class ExceptionsService {
       endMinute: parseClock(h.end) ?? 0,
     }));
     const id = await this.exceptions.save(consultantId, input.date, hours);
+    this.events.publish({ name: 'slots', consultantId });
     const saved = { id, date: input.date, hours };
     return { ...saved, conflicts: await this.conflictsOn(consultantId, timezone, saved) };
   }
@@ -67,6 +70,7 @@ export class ExceptionsService {
 
   async remove(consultantId: string, id: string): Promise<void> {
     if (!(await this.exceptions.remove(consultantId, id))) throw notFound('Day not found.');
+    this.events.publish({ name: 'slots', consultantId });
   }
 
   /**

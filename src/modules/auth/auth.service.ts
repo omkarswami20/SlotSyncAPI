@@ -4,6 +4,7 @@ import argon2 from 'argon2';
 import { AppError, conflict } from '../../common/errors.ts';
 import type { AuthUser } from '../../common/types.ts';
 import { ENV, type Env } from '../../config/env.ts';
+import { AppEvents } from '../../events/app-events.ts';
 import type { ApplicationInput } from '../consultants/consultants.schemas.ts';
 import { UsersService } from '../users/users.service.ts';
 import { AuthRepository } from './auth.repository.ts';
@@ -30,6 +31,7 @@ export class AuthService {
   constructor(
     private readonly sessions: AuthRepository,
     private readonly users: UsersService,
+    private readonly events: AppEvents,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -59,7 +61,8 @@ export class AuthService {
   }
 
   async logout(token: string): Promise<void> {
-    await this.sessions.deleteSession(hashToken(token));
+    const userId = await this.sessions.deleteSession(hashToken(token));
+    if (userId) this.events.publish({ name: 'sessions', userIds: [userId] });
   }
 
   async resolveSession(token: string): Promise<{ user: AuthUser; hash: string } | null> {
@@ -90,6 +93,12 @@ export class AuthService {
     await this.users.updatePasswordHash(user.id, await argon2.hash(next));
     // Sign out every other device after a password change.
     await this.sessions.deleteUserSessions(user.id, keepHash);
+    this.events.publish({ name: 'sessions', userIds: [user.id] });
+  }
+
+  /** For connections that stay open longer than one request. */
+  async activeSessions(hashes: string[]): Promise<Set<string>> {
+    return new Set(await this.sessions.findActive(hashes));
   }
 
   pruneExpiredSessions(): Promise<number> {

@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Logger } from 'pino';
 import { CLOCK, type Clock } from '../../common/clock.ts';
 import { AppError, badRequest, conflict, notFound } from '../../common/errors.ts';
+import { AppEvents } from '../../events/app-events.ts';
 import { LOGGER } from '../../logging/logger.ts';
 import { NotiflowClient, NotiflowError, type NotiflowNotification } from './notiflow.client.ts';
 import type { NotificationsQuery, Preferences, StatsQuery } from './notifications.schemas.ts';
@@ -36,6 +37,7 @@ const presentForAdmin = (n: NotiflowNotification) => ({
 export class NotificationsService {
   constructor(
     private readonly notiflow: NotiflowClient,
+    private readonly events: AppEvents,
     @Inject(CLOCK) private readonly now: Clock,
     @Inject(LOGGER) private readonly logger: Logger,
   ) {}
@@ -53,11 +55,16 @@ export class NotificationsService {
       () => this.notiflow.markRead(id, userId, correlationId),
       { 404: notFound('Notification not found.') },
     );
+    this.events.publish({ name: 'notifications', userIds: [userId] }); // other open tabs
     return present(notification);
   }
 
-  markAllRead(userId: string, correlationId: string) {
-    return this.ask(correlationId, () => this.notiflow.markAllRead(userId, correlationId));
+  async markAllRead(userId: string, correlationId: string) {
+    const result = await this.ask(correlationId, () =>
+      this.notiflow.markAllRead(userId, correlationId),
+    );
+    if (result.updated > 0) this.events.publish({ name: 'notifications', userIds: [userId] });
+    return result;
   }
 
   getPreferences(userId: string, correlationId: string) {

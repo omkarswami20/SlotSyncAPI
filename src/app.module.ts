@@ -7,6 +7,7 @@ import { RateLimitGuard } from './common/guards/rate-limit.guard.ts';
 import { PrivatePathsModule } from './common/private-paths.module.ts';
 import { ConfigModule } from './config/config.module.ts';
 import { DatabaseModule } from './db/database.module.ts';
+import { EventsModule } from './events/events.module.ts';
 import { LoggingModule } from './logging/logging.module.ts';
 import { AdminModule } from './modules/admin/admin.module.ts';
 import { AiModule } from './modules/ai/ai.module.ts';
@@ -19,6 +20,7 @@ import { ConsultantsModule } from './modules/consultants/consultants.module.ts';
 import { DirectoryModule } from './modules/directory/directory.module.ts';
 import { EarningsModule } from './modules/earnings/earnings.module.ts';
 import { HealthModule } from './modules/health/health.module.ts';
+import { LiveModule } from './modules/live/live.module.ts';
 import { NotificationsModule } from './modules/notifications/notifications.module.ts';
 import { ReviewsModule } from './modules/reviews/reviews.module.ts';
 import { ServicesModule } from './modules/services/services.module.ts';
@@ -38,6 +40,7 @@ const features = [
   AdminModule,
   AiModule,
   AuditModule,
+  LiveModule,
   PrivatePathsModule, // must stay last, see the module
 ];
 
@@ -46,6 +49,7 @@ const features = [
     ConfigModule,
     LoggingModule,
     DatabaseModule,
+    EventsModule,
     HealthModule,
     ...features,
     RouterModule.register([{ path: API_PREFIX, children: features }]),

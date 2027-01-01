@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { conflict, notFound } from '../../common/errors.ts';
+import { AppEvents } from '../../events/app-events.ts';
 import { AuditService, type Actor } from '../audit/audit.service.ts';
 import { ConsultantsService } from '../consultants/consultants.service.ts';
 import { NotificationsService } from '../notifications/notifications.service.ts';
@@ -21,6 +22,7 @@ export class AdminService {
     private readonly consultants: ConsultantsService,
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
+    private readonly events: AppEvents,
   ) {}
 
   listUsers(page: number, limit: number) {
@@ -38,6 +40,8 @@ export class AdminService {
       throw conflict('LAST_ADMIN', 'You cannot suspend the last active admin.');
     }
     await this.admin.suspend(targetId, actor, SUSPENDED_REASONS);
+    this.events.publish({ name: 'sessions', userIds: [targetId] });
+    this.events.publish({ name: 'slots', consultantId: targetId });
   }
 
   async unsuspend(actor: Actor, targetId: string): Promise<void> {

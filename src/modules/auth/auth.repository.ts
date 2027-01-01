@@ -98,8 +98,24 @@ export class AuthRepository {
     };
   }
 
-  async deleteSession(hash: string): Promise<void> {
-    await this.db.execute({ sql: 'DELETE FROM sessions WHERE id_hash = ?', args: [hash] });
+  /** Those of these sessions that still give access. */
+  async findActive(hashes: string[]): Promise<string[]> {
+    const res = await this.db.execute({
+      sql: `SELECT s.id_hash FROM sessions s JOIN users u ON u.id = s.user_id
+            WHERE s.id_hash IN (${hashes.map(() => '?').join(', ')})
+              AND s.expires_at >= ? AND u.status = 'active'`,
+      args: [...hashes, Date.now()],
+    });
+    return res.rows.map((r) => String(r.id_hash));
+  }
+
+  /** Returns whose session it was. */
+  async deleteSession(hash: string): Promise<string | null> {
+    const res = await this.db.execute({
+      sql: 'DELETE FROM sessions WHERE id_hash = ? RETURNING user_id',
+      args: [hash],
+    });
+    return res.rows[0] ? String(res.rows[0].user_id) : null;
   }
 
   async deleteUserSessions(userId: string, exceptHash?: string): Promise<void> {

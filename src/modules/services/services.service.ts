@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { conflict, notFound } from '../../common/errors.ts';
+import { AppEvents } from '../../events/app-events.ts';
 import { ServicesRepository } from './services.repository.ts';
 import type { CreateServiceInput } from './services.schemas.ts';
 
@@ -12,7 +13,10 @@ const MAX_ACTIVE_SERVICES = 20;
 /** What a consultant sells: named services with a duration and a fee. Also the catalog. */
 @Injectable()
 export class ServicesService {
-  constructor(private readonly services: ServicesRepository) {}
+  constructor(
+    private readonly services: ServicesRepository,
+    private readonly events: AppEvents,
+  ) {}
 
   async create(consultantId: string, input: CreateServiceInput) {
     if ((await this.services.countActive(consultantId)) >= MAX_ACTIVE_SERVICES) {
@@ -29,6 +33,7 @@ export class ServicesService {
 
   async deactivate(consultantId: string, id: string): Promise<void> {
     if (!(await this.services.deactivate(id, consultantId))) throw notFound('Service not found.');
+    this.events.publish({ name: 'slots', consultantId });
   }
 
   async listActive(consultantId: string) {

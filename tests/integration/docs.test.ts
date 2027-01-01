@@ -90,6 +90,7 @@ describe('API documentation', () => {
         'GET /admin/notifications/failed',
         'POST /admin/notifications/{id}/retry',
         'GET /admin/audit-log',
+        'GET /live',
         'POST /ai/parse-booking-request',
       ].sort(),
     );
