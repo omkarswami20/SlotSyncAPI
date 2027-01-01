@@ -80,12 +80,17 @@ const toEntry = (r: Record<string, unknown>): WaitlistEntry => ({
 export class WaitlistRepository {
   constructor(@Inject(DB) private readonly db: Db) {}
 
-  /** Throws a UNIQUE error if this customer already waits for that service on that day. */
-  async add(e: NewEntry, now: number): Promise<void> {
-    await this.db.execute({
+  /**
+   * False if this customer has `max` live entries already: counted in the same statement, so that
+   * parallel requests cannot pass the limit. Throws a UNIQUE error if they already wait for that day.
+   */
+  async add(e: NewEntry, now: number, max: number): Promise<boolean> {
+    const res = await this.db.execute({
       sql: `INSERT INTO waitlist_entries (id, customer_id, consultant_id, service_id, date, timezone,
                                           from_at, to_at, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+            WHERE (SELECT COUNT(*) FROM waitlist_entries
+                   WHERE customer_id = ? AND status IN ${LIVE}) < ?`,
       args: [
         e.id,
         e.customerId,
@@ -96,16 +101,11 @@ export class WaitlistRepository {
         e.fromAt,
         e.toAt,
         now,
+        e.customerId,
+        max,
       ],
     });
-  }
-
-  async countLive(customerId: string): Promise<number> {
-    const res = await this.db.execute({
-      sql: `SELECT COUNT(*) AS n FROM waitlist_entries WHERE customer_id = ? AND status IN ${LIVE}`,
-      args: [customerId],
-    });
-    return Number(res.rows[0]?.n ?? 0);
+    return res.rowsAffected > 0;
   }
 
   async findById(id: string): Promise<WaitlistEntry | null> {

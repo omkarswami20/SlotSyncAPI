@@ -40,9 +40,6 @@ export class WaitlistService {
     }
 
     await this.offers.expire(); // an offer that ran out must not count as waiting
-    if ((await this.waitlist.countLive(customerId)) >= MAX_ENTRIES) {
-      throw conflict('TOO_MANY_WAITLISTS', `You can wait for at most ${MAX_ENTRIES} days.`);
-    }
     const id = randomUUID();
     const entry = {
       id,
@@ -54,13 +51,17 @@ export class WaitlistService {
       fromAt: startOfDay(date, timezone),
       toAt: startOfDay(addDays(date, 1), timezone),
     };
+    let added: boolean;
     try {
-      await this.waitlist.add(entry, this.now());
+      added = await this.waitlist.add(entry, this.now(), MAX_ENTRIES);
     } catch (err) {
       if (err instanceof Error && /UNIQUE/i.test(err.message)) {
         throw conflict('ALREADY_WAITING', 'You are already waiting for that day.');
       }
       throw err;
+    }
+    if (!added) {
+      throw conflict('TOO_MANY_WAITLISTS', `You can wait for at most ${MAX_ENTRIES} days.`);
     }
     // Also makes the job look, in case a time became free since the check above.
     this.events.publish({ name: 'waitlist', userIds: [customerId] });

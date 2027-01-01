@@ -115,9 +115,10 @@ describe('joining the waitlist', () => {
   });
 
   it('is possible for ten days at most', async () => {
-    const { host } = await fullDay();
+    const days = [await fullDay(), await fullDay(), await fullDay()];
+    const { host } = days[0]!;
     const { agent, user } = await person(ctx);
-    for (let day = 1; day <= 10; day++) {
+    for (let day = 1; day <= 9; day++) {
       await ctx.db.execute({
         sql: `INSERT INTO waitlist_entries (id, customer_id, consultant_id, service_id, date,
                                             timezone, from_at, to_at, created_at)
@@ -133,7 +134,11 @@ describe('joining the waitlist', () => {
         ],
       });
     }
-    expect((await join(agent, host).expect(409)).body.error.code).toBe('TOO_MANY_WAITLISTS');
+    // Three at the same moment, and room for one.
+    const results = await Promise.all(days.map((d) => join(agent, d.host)));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+    const refused = results.filter((r) => r.status === 409).map((r) => r.body.error.code);
+    expect(refused).toEqual(['TOO_MANY_WAITLISTS', 'TOO_MANY_WAITLISTS']);
   });
 });
 
