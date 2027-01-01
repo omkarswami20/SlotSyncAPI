@@ -19,11 +19,14 @@ export interface Booking {
   cancelReason: string | null;
   pricePaise: number;
   commissionPaise: number;
+  /** How often the time or the status changed. */
+  calendarSequence: number;
   review: { rating: number; comment: string | null; createdAt: number } | null;
 }
 
 const SELECT = `SELECT b.id, b.consultant_id, b.customer_id, b.service_id, b.start_at, b.end_at,
                        b.status, b.cancelled_at, b.cancelled_by, b.cancel_reason, b.price_paise, b.commission_paise,
+                       b.calendar_sequence,
                        co.full_name AS consultant_name, cu.full_name AS customer_name,
                        s.name AS service_name, s.duration_minutes,
                        r.rating, r.comment, r.created_at AS reviewed_at
@@ -56,6 +59,7 @@ const toBooking = (r: Record<string, unknown>): Booking => ({
   cancelReason: r.cancel_reason == null ? null : String(r.cancel_reason),
   pricePaise: Number(r.price_paise),
   commissionPaise: Number(r.commission_paise),
+  calendarSequence: Number(r.calendar_sequence),
   review:
     r.rating == null
       ? null

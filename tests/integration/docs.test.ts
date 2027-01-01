@@ -56,6 +56,7 @@ describe('API documentation', () => {
         'DELETE /consultants/{id}/favourite',
         'GET /consultants/{id}/reviews',
         'POST /bookings/{id}/review',
+        'GET /bookings/{id}/calendar.ics',
         'GET /consultants/me/profile',
         'PUT /consultants/me/profile',
         'GET /services/catalog',

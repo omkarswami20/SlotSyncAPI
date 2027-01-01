@@ -7,10 +7,11 @@ import { UsersModule } from '../users/users.module.ts';
 import { BookingsController } from './bookings.controller.ts';
 import { BookingsRepository } from './bookings.repository.ts';
 import { BookingsService } from './bookings.service.ts';
+import { CalendarController } from './calendar.controller.ts';
 
 @Module({
   imports: [ServicesModule, AvailabilityModule, UsersModule, NotificationsModule],
-  controllers: [BookingsController],
+  controllers: [BookingsController, CalendarController],
   providers: [BookingsService, BookingsRepository, clockProvider],
   exports: [BookingsService],
 })
