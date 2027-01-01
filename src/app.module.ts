@@ -16,6 +16,7 @@ import { AvailabilityModule } from './modules/availability/availability.module.t
 import { BookingsModule } from './modules/bookings/bookings.module.ts';
 import { ConsultantsModule } from './modules/consultants/consultants.module.ts';
 import { HealthModule } from './modules/health/health.module.ts';
+import { NotificationsModule } from './modules/notifications/notifications.module.ts';
 import { ServicesModule } from './modules/services/services.module.ts';
 import { UsersModule } from './modules/users/users.module.ts';
 
@@ -25,6 +26,7 @@ const features = [
   ConsultantsModule,
   ServicesModule,
   AvailabilityModule,
+  NotificationsModule,
   BookingsModule,
   AdminModule,
   AiModule,

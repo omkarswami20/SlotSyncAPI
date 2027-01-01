@@ -1,6 +1,6 @@
 import type { Db } from './client.ts';
 
-type Tx = Awaited<ReturnType<Db['transaction']>>;
+export type Tx = Awaited<ReturnType<Db['transaction']>>;
 
 /** Runs fn inside a write transaction: commit on success, rollback on error, always close. */
 export async function withTransaction<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {

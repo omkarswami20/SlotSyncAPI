@@ -62,9 +62,19 @@ describe('API documentation', () => {
         'POST /bookings/{id}/cancel',
         'POST /bookings/{id}/reschedule',
         'GET /bookings/{id}/slots',
+        'GET /notifications',
+        'POST /notifications/read-all',
+        'POST /notifications/{id}/read',
+        'GET /admin/notifications/failed',
+        'POST /admin/notifications/{id}/retry',
         'POST /ai/parse-booking-request',
       ].sort(),
     );
+  });
+
+  it('does not name the service behind the notifications', async () => {
+    const res = await request(ctx.app).get('/openapi.json');
+    expect(res.text).not.toMatch(/notiflow/i);
   });
 
   it('derives request schemas from the real Zod validators', async () => {

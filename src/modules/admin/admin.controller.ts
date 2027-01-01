@@ -1,15 +1,19 @@
 import { Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.ts';
+import { RateLimit } from '../../common/decorators/rate-limit.decorator.ts';
+import { RequestId } from '../../common/decorators/request-id.decorator.ts';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator.ts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.ts';
 import type { AuthUser } from '../../common/types.ts';
 import { ApiErrors, ApiIdParam, ApiJson, ApiZodQuery } from '../../openapi/decorators.ts';
 import {
   applicationsQuery,
+  failedNotificationsQuery,
   idParam,
   listUsersQuery,
   type ApplicationsQuery,
+  type FailedNotificationsQuery,
   type IdParam,
   type ListUsersQuery,
 } from './admin.schemas.ts';
@@ -44,8 +48,9 @@ export class AdminController {
   async suspend(
     @CurrentUser() user: AuthUser,
     @Param(new ZodValidationPipe(idParam)) { id }: IdParam,
+    @RequestId() requestId: string,
   ): Promise<void> {
-    await this.admin.suspend(user.id, id);
+    await this.admin.suspend(user.id, id, requestId);
   }
 
   @Post('users/:id/unsuspend')
@@ -100,5 +105,40 @@ export class AdminController {
     @Param(new ZodValidationPipe(idParam)) { id }: IdParam,
   ): Promise<void> {
     await this.admin.rejectApplication(user.id, id);
+  }
+
+  @Get('notifications/failed')
+  @RequirePermission('notification:manage_failed')
+  @RateLimit('notifications')
+  @ApiOperation({
+    summary: 'List notifications whose email could not be delivered',
+    description: 'They were tried several times. The person still sees the message in the app.',
+  })
+  @ApiZodQuery(failedNotificationsQuery)
+  @ApiJson(200, 'AdminNotificationsPage', 'One page, newest first')
+  @ApiErrors(400, 429, 503)
+  listFailedNotifications(
+    @Query(new ZodValidationPipe(failedNotificationsQuery)) query: FailedNotificationsQuery,
+    @RequestId() requestId: string,
+  ) {
+    return this.admin.listFailedNotifications(query, requestId);
+  }
+
+  @Post('notifications/:id/retry')
+  @HttpCode(202)
+  @RequirePermission('notification:manage_failed')
+  @RateLimit('notifications')
+  @ApiOperation({
+    summary: 'Try a failed notification again',
+    description: '`409 NOT_FAILED` if it is not in the failed state any more.',
+  })
+  @ApiIdParam()
+  @ApiJson(202, 'AdminNotificationEnvelope', 'Waiting for delivery again')
+  @ApiErrors(400, 404, 409, 429, 503)
+  async retryNotification(
+    @Param(new ZodValidationPipe(idParam)) { id }: IdParam,
+    @RequestId() requestId: string,
+  ) {
+    return { notification: await this.admin.retryNotification(id, requestId) };
   }
 }

@@ -14,6 +14,11 @@ export const applicationsQuery = z.object({
 
 export const idParam = z.object({ id: z.string().uuid() });
 
+export {
+  notificationsQuery as failedNotificationsQuery,
+  type NotificationsQuery as FailedNotificationsQuery,
+} from '../notifications/notifications.schemas.ts';
+
 export type ListUsersQuery = z.output<typeof listUsersQuery>;
 export type ApplicationsQuery = z.output<typeof applicationsQuery>;
 export type IdParam = z.output<typeof idParam>;

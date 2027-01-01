@@ -5,6 +5,24 @@ type Schemas = NonNullable<NonNullable<OpenAPIObject['components']>['schemas']>;
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 
+const notification = {
+  id: { type: 'string', format: 'uuid' },
+  type: {
+    type: 'string',
+    enum: ['booking.confirmed', 'booking.cancelled', 'booking.rescheduled', 'booking.reminder'],
+  },
+  title: { type: 'string' },
+  message: { type: 'string' },
+  bookingId: { type: 'string', format: 'uuid' },
+  readAt: { type: 'string', format: 'date-time', nullable: true },
+  createdAt: { type: 'string', format: 'date-time' },
+};
+const pageNumbers = {
+  page: { type: 'integer' },
+  limit: { type: 'integer' },
+  total: { type: 'integer' },
+};
+
 /** What the API sends back. Request bodies and queries are not here: those come from Zod. */
 export const schemas = {
   Health: {
@@ -161,6 +179,37 @@ export const schemas = {
       page: { type: 'integer' },
       limit: { type: 'integer' },
       total: { type: 'integer' },
+    },
+  },
+  Notification: { type: 'object', properties: notification },
+  NotificationEnvelope: { type: 'object', properties: { notification: ref('Notification') } },
+  NotificationsPage: {
+    type: 'object',
+    properties: {
+      notifications: { type: 'array', items: ref('Notification') },
+      ...pageNumbers,
+      unread: { type: 'integer' },
+    },
+  },
+  NotificationsUpdated: { type: 'object', properties: { updated: { type: 'integer' } } },
+  AdminNotification: {
+    type: 'object',
+    properties: {
+      ...notification,
+      status: { type: 'string', enum: ['scheduled', 'queued', 'sent', 'failed', 'cancelled'] },
+      attempts: { type: 'integer' },
+      lastError: { type: 'string', nullable: true },
+    },
+  },
+  AdminNotificationEnvelope: {
+    type: 'object',
+    properties: { notification: ref('AdminNotification') },
+  },
+  AdminNotificationsPage: {
+    type: 'object',
+    properties: {
+      notifications: { type: 'array', items: ref('AdminNotification') },
+      ...pageNumbers,
     },
   },
   Error: {

@@ -29,6 +29,9 @@ if (env.DOCS_ENABLED) {
 }
 startLog.info(`Health check:  ${base}/health`);
 startLog.info(`Database:      ${dbKind}`);
+startLog.info(
+  `Notifications: ${env.NOTIFICATIONS_URL && env.NOTIFICATIONS_API_KEY ? 'on' : 'off (not configured)'}`,
+);
 startLog.info(`CORS origins:  ${env.CORS_ORIGINS || '(none, same-origin only)'}`);
 
 // Graceful shutdown: app.close() stops the jobs, stops accepting connections, finishes in-flight

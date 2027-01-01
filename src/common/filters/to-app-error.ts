@@ -19,7 +19,7 @@ const BY_STATUS: Record<number, [ErrorCode, string]> = {
 /** The database is busy or cannot be reached: worth trying again, unlike a bug. */
 function isDatabaseOutage(error: unknown): boolean {
   // A database server that cannot be reached at all is a bare "fetch failed" from the client. The
-  // only other outgoing call, to the AI provider, handles its own errors.
+  // other outgoing calls, to the AI provider and for notifications, handle their own errors.
   if (error instanceof TypeError && error.message === 'fetch failed') return true;
   if (prop(error, 'name') !== 'LibsqlError') return false;
   const code = String(prop(error, 'code') ?? '');

@@ -30,8 +30,9 @@ function buildDocument(app: NestExpressApplication): OpenAPIObject {
     .addTag('Services', 'What consultants offer, and the browsable catalog')
     .addTag('Availability', "A consultant's weekly working hours and time zone")
     .addTag('Bookings', 'Find free slots, book, list and cancel')
+    .addTag('Notifications', 'Messages about your bookings')
     .addTag('AI', 'Natural-language search (optional)')
-    .addTag('Admin', 'Admin only: users and application review')
+    .addTag('Admin', 'Admin only: users, applications and failed notifications')
     .addCookieAuth(
       SESSION_COOKIE,
       {

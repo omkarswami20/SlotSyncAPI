@@ -46,6 +46,7 @@ const ERRORS = {
   404: 'Resource not found',
   409: 'Conflicts with current state (duplicate email, already reviewed, ...)',
   429: 'Too many attempts, try again later',
+  503: 'The service behind this is not available right now. Try again later',
 };
 
 export const ApiErrors = (...statuses: (keyof typeof ERRORS)[]) =>

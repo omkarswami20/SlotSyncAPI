@@ -85,7 +85,11 @@ export class BookingsService {
     return { timezone, slots: slots.filter((s) => s.startAt !== booking.startAt) };
   }
 
-  async book(customer: AuthUser, input: CreateBookingInput): Promise<Booking | null> {
+  async book(
+    customer: AuthUser,
+    input: CreateBookingInput,
+    requestId: string,
+  ): Promise<Booking | null> {
     const service = await this.requireBookable(input.serviceId);
     const consultantId = service.consultantId;
     if (consultantId === customer.id) {
@@ -98,16 +102,19 @@ export class BookingsService {
     });
     const id = randomUUID();
     try {
-      await this.bookings.insert({
-        id,
-        consultantId,
-        customerId: customer.id,
-        serviceId: service.id,
-        startAt: slot.startAt,
-        endAt: slot.endAt,
-        pricePaise: service.priceInr * 100,
-        commissionPaise: Math.round(service.priceInr * this.env.PLATFORM_COMMISSION_PERCENT),
-      });
+      await this.bookings.insert(
+        {
+          id,
+          consultantId,
+          customerId: customer.id,
+          serviceId: service.id,
+          startAt: slot.startAt,
+          endAt: slot.endAt,
+          pricePaise: service.priceInr * 100,
+          commissionPaise: Math.round(service.priceInr * this.env.PLATFORM_COMMISSION_PERCENT),
+        },
+        requestId,
+      );
     } catch (err) {
       throw toBookingError(err, 'You already have a session at that time.');
     }
@@ -115,7 +122,12 @@ export class BookingsService {
   }
 
   /** Moves a booking in one step: if the new time is refused, nothing has changed. */
-  async reschedule(user: AuthUser, id: string, input: RescheduleInput): Promise<Booking | null> {
+  async reschedule(
+    user: AuthUser,
+    id: string,
+    input: RescheduleInput,
+    requestId: string,
+  ): Promise<Booking | null> {
     const booking = await this.requireOwn(user, id);
     this.assertCanChange(booking, 'rescheduled');
     if (Date.parse(input.startAt) === booking.startAt) throw alreadyThen();
@@ -126,7 +138,7 @@ export class BookingsService {
     });
     let moved: boolean;
     try {
-      moved = await this.bookings.reschedule(id, slot.startAt, slot.endAt, this.now());
+      moved = await this.bookings.reschedule(id, slot, this.now(), requestId);
     } catch (err) {
       const iAmTheCustomer = booking.customer.id === user.id;
       throw toBookingError(
@@ -157,9 +169,9 @@ export class BookingsService {
     return { bookings: t.bookings, grossInr: t.gross / 100, commissionInr: t.commission / 100 };
   }
 
-  async cancel(user: AuthUser, id: string): Promise<Booking | null> {
+  async cancel(user: AuthUser, id: string, requestId: string): Promise<Booking | null> {
     this.assertCanChange(await this.requireOwn(user, id), 'cancelled');
-    if (!(await this.bookings.cancel(id, user.id))) throw alreadyCancelled();
+    if (!(await this.bookings.cancel(id, user.id, requestId))) throw alreadyCancelled();
     return this.bookings.findById(id);
   }
 

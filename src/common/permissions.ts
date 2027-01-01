@@ -17,6 +17,8 @@ export type Permission =
   | 'booking:read_own'
   | 'booking:cancel'
   | 'booking:reschedule'
+  | 'notification:read_own'
+  | 'notification:manage_failed'
   | 'earnings:read';
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
@@ -24,6 +26,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'me:read',
     'me:update',
     'password:change',
+    'notification:read_own',
     'consultant_application:create',
     'consultant_application:read_own',
     'catalog:read',
@@ -37,6 +40,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'me:read',
     'me:update',
     'password:change',
+    'notification:read_own',
     'consultant_application:create',
     'consultant_application:read_own',
   ],
@@ -44,6 +48,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'me:read',
     'me:update',
     'password:change',
+    'notification:read_own',
     'consultant_application:read_own',
     'service:manage',
     'availability:manage',
@@ -56,10 +61,12 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'me:read',
     'me:update',
     'password:change',
+    'notification:read_own',
     'consultant_application:review',
     'users:list',
     'users:suspend',
     'users:manage_roles',
+    'notification:manage_failed',
     'earnings:read',
   ],
 };

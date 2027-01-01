@@ -86,6 +86,22 @@ export function addDays(d: LocalDate, days: number): LocalDate {
   return { year: t.getUTCFullYear(), month: t.getUTCMonth() + 1, day: t.getUTCDate() };
 }
 
+/** "Monday, 4 January 2027 at 9:00 am (Asia/Kolkata time)", for messages that people read. */
+export function formatInZone(utcMs: number, timeZone: string): string {
+  const text = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).format(utcMs);
+  // Intl puts a special narrow space before am/pm, which some mail programs show as a box.
+  return `${text.replace(/\u202f/g, ' ')} (${timeZone} time)`;
+}
+
 /** 0 = Sunday ... 6 = Saturday. */
 export function weekdayOf(d: LocalDate): number {
   return new Date(Date.UTC(d.year, d.month - 1, d.day)).getUTCDay();

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DB, type Db } from '../../db/client.ts';
+import { BookingOutbox } from '../notifications/booking-outbox.service.ts';
 
 export type BookingStatus = 'confirmed' | 'cancelled';
 export type BookingView = 'upcoming' | 'history';
@@ -56,34 +57,43 @@ const toBooking = (r: Record<string, unknown>): Booking => ({
 
 @Injectable()
 export class BookingsRepository {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly outbox: BookingOutbox,
+  ) {}
 
   /** Throws a SLOT_TAKEN error (raised by a database trigger) if the slot overlaps. */
-  async insert(b: {
-    id: string;
-    consultantId: string;
-    customerId: string;
-    serviceId: string;
-    startAt: number;
-    endAt: number;
-    pricePaise: number;
-    commissionPaise: number;
-  }) {
-    await this.db.execute({
-      sql: `INSERT INTO bookings (id, consultant_id, customer_id, service_id, start_at, end_at,
+  async insert(
+    b: {
+      id: string;
+      consultantId: string;
+      customerId: string;
+      serviceId: string;
+      startAt: number;
+      endAt: number;
+      pricePaise: number;
+      commissionPaise: number;
+    },
+    correlationId: string,
+  ) {
+    await this.outbox.commit(correlationId, async (tx) => {
+      await tx.execute({
+        sql: `INSERT INTO bookings (id, consultant_id, customer_id, service_id, start_at, end_at,
                                     status, price_paise, commission_paise, created_at)
               VALUES (?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ?)`,
-      args: [
-        b.id,
-        b.consultantId,
-        b.customerId,
-        b.serviceId,
-        b.startAt,
-        b.endAt,
-        b.pricePaise,
-        b.commissionPaise,
-        Date.now(),
-      ],
+        args: [
+          b.id,
+          b.consultantId,
+          b.customerId,
+          b.serviceId,
+          b.startAt,
+          b.endAt,
+          b.pricePaise,
+          b.commissionPaise,
+          Date.now(),
+        ],
+      });
+      return { event: 'booking.confirmed', bookingIds: [b.id] };
     });
   }
 
@@ -135,13 +145,27 @@ export class BookingsRepository {
    * Moves a confirmed booking that has not started. True if it moved.
    * Throws SLOT_TAKEN or CUSTOMER_BUSY (raised by a database trigger) if somebody is busy then.
    */
-  async reschedule(id: string, startAt: number, endAt: number, now: number): Promise<boolean> {
-    const res = await this.db.execute({
-      sql: `UPDATE bookings SET start_at = ?, end_at = ?
+  async reschedule(
+    id: string,
+    slot: { startAt: number; endAt: number },
+    now: number,
+    correlationId: string,
+  ): Promise<boolean> {
+    const { bookingIds } = await this.outbox.commit(correlationId, async (tx) => {
+      const old = await tx.execute({
+        sql: `SELECT start_at FROM bookings
               WHERE id = ? AND status = 'confirmed' AND start_at > ? AND start_at != ?`,
-      args: [startAt, endAt, id, now, startAt],
+        args: [id, now, slot.startAt],
+      });
+      if (!old.rows[0]) return { event: 'booking.rescheduled', bookingIds: [] };
+      await tx.execute({
+        sql: 'UPDATE bookings SET start_at = ?, end_at = ? WHERE id = ?',
+        args: [slot.startAt, slot.endAt, id],
+      });
+      const previousStartAt = Number(old.rows[0].start_at);
+      return { event: 'booking.rescheduled', bookingIds: [id], previousStartAt };
     });
-    return res.rowsAffected > 0;
+    return bookingIds.length > 0;
   }
 
   /** Totals over confirmed bookings, in paise. */
@@ -156,12 +180,15 @@ export class BookingsRepository {
   }
 
   /** True if a confirmed booking was cancelled. */
-  async cancel(id: string, byUserId: string): Promise<boolean> {
-    const res = await this.db.execute({
-      sql: `UPDATE bookings SET status = 'cancelled', cancelled_at = ?, cancelled_by = ?
+  async cancel(id: string, byUserId: string, correlationId: string): Promise<boolean> {
+    const { bookingIds } = await this.outbox.commit(correlationId, async (tx) => {
+      const res = await tx.execute({
+        sql: `UPDATE bookings SET status = 'cancelled', cancelled_at = ?, cancelled_by = ?
               WHERE id = ? AND status = 'confirmed'`,
-      args: [Date.now(), byUserId, id],
+        args: [Date.now(), byUserId, id],
+      });
+      return { event: 'booking.cancelled', bookingIds: res.rowsAffected > 0 ? [id] : [] };
     });
-    return res.rowsAffected > 0;
+    return bookingIds.length > 0;
   }
 }

@@ -61,6 +61,10 @@ export function createLimiters(enabled: boolean) {
         key: (req) => req.user?.id ?? clientIp(req),
       }),
     ],
+    // Each request becomes a call to another service. Generous: an open page asks twice a minute.
+    notifications: [
+      limiter({ windowMs: MINUTE, limit: 120, key: (req) => req.user?.id ?? clientIp(req) }),
+    ],
     register: [limiter({ windowMs: 60 * MINUTE, limit: 20 })],
   } satisfies Record<string, RequestHandler[]>;
 }

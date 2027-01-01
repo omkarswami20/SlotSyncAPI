@@ -5,7 +5,10 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   // Default: pretty in development, JSON lines everywhere else.
-  LOG_FORMAT: z.enum(['pretty', 'json']).optional(),
+  LOG_FORMAT: z
+    .enum(['', 'pretty', 'json'])
+    .optional()
+    .transform((v) => v || undefined),
   TURSO_DATABASE_URL: z.string().min(1).default('file:./data/local.db'),
   TURSO_AUTH_TOKEN: z.string().optional(),
   // Comma separated list of frontend origins allowed to call this API from a browser (CORS),
@@ -31,6 +34,15 @@ const schema = z.object({
     .default('')
     .transform((v) => v || 'https://api.groq.com/openai/v1'),
   LLM_MODEL: z.string().optional(),
+  // The notification service. Off unless both are set: bookings work, without messages.
+  NOTIFICATIONS_URL: z
+    .union([z.literal(''), z.url()])
+    .optional()
+    .transform((v) => v?.replace(/\/$/, '')),
+  NOTIFICATIONS_API_KEY: z.string().optional(),
+  // How often to look for messages to deliver, and the first wait after a failure (it doubles).
+  OUTBOX_POLL_MS: z.coerce.number().int().min(10).default(1000),
+  OUTBOX_RETRY_BASE_MS: z.coerce.number().int().min(10).default(1000),
   // The platform's share of every booking.
   PLATFORM_COMMISSION_PERCENT: z.coerce.number().min(0).max(50).default(6),
   // Production only: how many proxies stand between the visitor and this server. Too low and all

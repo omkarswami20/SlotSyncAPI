@@ -16,20 +16,23 @@ import { DB, type Db } from '../src/db/client.ts';
 export interface TestContext {
   app: Express;
   db: Db;
-  dbFile: string;
+  dir: string;
+  /** Stops the app and keeps the database. */
+  stop: () => Promise<void>;
+  /** Stops the app and deletes the database. */
   cleanup: () => Promise<void>;
 }
 
 /**
- * Fresh app + fresh local SQLite file with all migrations applied. Pass `dbFile` to start the app
- * on an existing database (a restart), and `clock` to decide what time it is.
+ * Fresh app + fresh local SQLite file with all migrations applied. Pass `dir` of a stopped context to
+ * start the app again on its database, and `clock` to decide what time it is.
  */
 export async function createTestContext(
   overrides: Record<string, string> = {},
-  { dbFile: existing, clock }: { dbFile?: string; clock?: Clock } = {},
+  { dir: existing, clock }: { dir?: string; clock?: Clock } = {},
 ): Promise<TestContext> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'slotsync-test-'));
-  const dbFile = existing ?? path.join(dir, 'test.db').split(path.sep).join('/');
+  const dir = existing ?? (await mkdtemp(path.join(os.tmpdir(), 'slotsync-test-')));
+  const dbFile = path.join(dir, 'test.db').split(path.sep).join('/');
   const env = loadEnv({
     NODE_ENV: 'test',
     LOG_LEVEL: 'silent',
@@ -48,7 +51,8 @@ export async function createTestContext(
   return {
     app: app.getHttpAdapter().getInstance(),
     db: app.get<Db>(DB),
-    dbFile,
+    dir,
+    stop: () => app.close(),
     cleanup: async () => {
       await app.close(); // also closes the database
       // Windows may still hold the SQLite file briefly; leftover temp files are harmless.

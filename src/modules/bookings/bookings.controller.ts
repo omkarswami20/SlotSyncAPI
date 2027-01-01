@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.ts';
+import { RequestId } from '../../common/decorators/request-id.decorator.ts';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator.ts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.ts';
 import type { AuthUser } from '../../common/types.ts';
@@ -107,8 +108,9 @@ export class BookingsController {
   async book(
     @CurrentUser() user: AuthUser,
     @Body(new ZodValidationPipe(createBookingSchema)) input: CreateBookingInput,
+    @RequestId() requestId: string,
   ) {
-    return { booking: present(await this.bookings.book(user, input), user.id) };
+    return { booking: present(await this.bookings.book(user, input, requestId), user.id) };
   }
 
   @Get()
@@ -161,8 +163,11 @@ export class BookingsController {
     @CurrentUser() user: AuthUser,
     @Param(new ZodValidationPipe(bookingIdParam)) { id }: BookingIdParam,
     @Body(new ZodValidationPipe(rescheduleSchema)) input: RescheduleInput,
+    @RequestId() requestId: string,
   ) {
-    return { booking: present(await this.bookings.reschedule(user, id, input), user.id) };
+    return {
+      booking: present(await this.bookings.reschedule(user, id, input, requestId), user.id),
+    };
   }
 
   @Post(':id/cancel')
@@ -179,7 +184,8 @@ export class BookingsController {
   async cancel(
     @CurrentUser() user: AuthUser,
     @Param(new ZodValidationPipe(bookingIdParam)) { id }: BookingIdParam,
+    @RequestId() requestId: string,
   ) {
-    return { booking: present(await this.bookings.cancel(user, id), user.id) };
+    return { booking: present(await this.bookings.cancel(user, id, requestId), user.id) };
   }
 }
