@@ -23,6 +23,7 @@ export const modelReply = z.object({
     .nullable()
     .catch(null),
   partOfDay: z.enum(['morning', 'afternoon', 'evening']).nullable().catch(null),
+  maxPriceInr: z.number().nonnegative().nullable().catch(null),
   option: z.number().int().positive().nullable().catch(null),
 });
 

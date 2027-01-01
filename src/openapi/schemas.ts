@@ -104,6 +104,11 @@ export const schemas = {
       },
       consultantId: { type: 'string', format: 'uuid', nullable: true },
       serviceId: { type: 'string', format: 'uuid', nullable: true },
+      maxPriceInr: {
+        type: 'number',
+        nullable: true,
+        description: 'The limit from the text. A service that costs more is not returned.',
+      },
     },
   },
   PlatformEarnings: {
