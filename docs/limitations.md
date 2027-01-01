@@ -30,7 +30,7 @@ Free-tier facts change. Re-check provider pages before relying on them.
 - Accuracy has not been measured with a test set yet.
 
 ## Scheduling limits
-- No payments, buffers between sessions or recurring bookings.
+- No payments or recurring bookings.
 - Slot lists are computed on request (at most 31 days). That is cheap for one consultant but is not cached.
 
 ## Notifications

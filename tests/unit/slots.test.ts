@@ -35,6 +35,18 @@ describe('generateSlots', () => {
     expect(starts(slots)).toEqual(['2026-06-15T09:00:00.000Z', '2026-06-15T09:45:00.000Z']);
   });
 
+  it('leaves the buffer between slots, but not after the last one', () => {
+    const slots = generateSlots({
+      timeZone: 'UTC',
+      rules: MON_9_TO_11,
+      durationMinutes: 50,
+      bufferMinutes: 20,
+      from: d('2026-06-15'),
+      to: d('2026-06-15'),
+    });
+    expect(starts(slots)).toEqual(['2026-06-15T09:00:00.000Z', '2026-06-15T10:10:00.000Z']);
+  });
+
   it('uses the consultant time zone', () => {
     const slots = generateSlots({
       timeZone: 'Asia/Kolkata',

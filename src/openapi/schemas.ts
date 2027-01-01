@@ -132,6 +132,13 @@ export const schemas = {
       },
     },
   },
+  BookingRules: {
+    type: 'object',
+    properties: {
+      bufferMinutes: { type: 'integer', description: 'Free minutes around each session' },
+      minNoticeMinutes: { type: 'integer' },
+    },
+  },
   DayException: {
     type: 'object',
     properties: {

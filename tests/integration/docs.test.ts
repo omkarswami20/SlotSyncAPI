@@ -55,6 +55,8 @@ describe('API documentation', () => {
         'DELETE /services/{id}',
         'GET /availability/mine',
         'PUT /availability/mine',
+        'GET /availability/settings',
+        'PUT /availability/settings',
         'GET /availability/exceptions',
         'POST /availability/exceptions',
         'DELETE /availability/exceptions/{id}',

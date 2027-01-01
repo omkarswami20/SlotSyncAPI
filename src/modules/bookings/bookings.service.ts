@@ -22,10 +22,20 @@ export type { Booking, Slot };
 
 /** How far ahead people can book. Schedules and prices are not reliable beyond that. */
 export const MAX_DAYS_AHEAD = 90;
+const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 
-const overlaps = (a: { startAt: number; endAt: number }, b: { startAt: number; endAt: number }) =>
-  a.startAt < b.endAt && a.endAt > b.startAt;
+/** True if the slot is clear of every session, with `gapMs` between them. */
+const isClear = (slot: Slot, sessions: Slot[], gapMs = 0) =>
+  !sessions.some((s) => slot.startAt < s.endAt + gapMs && slot.endAt + gapMs > s.startAt);
+
+/** "2 hours", "3 days", "90 minutes". */
+function inWords(minutes: number): string {
+  const [size, unit] =
+    minutes % 1440 === 0 ? [1440, 'day'] : minutes % 60 === 0 ? [60, 'hour'] : [1, 'minute'];
+  const count = minutes / size;
+  return `${count} ${unit}${count === 1 ? '' : 's'}`;
+}
 
 const slotTaken = () =>
   conflict('SLOT_TAKEN', 'That time was just taken. Please choose another one.');
@@ -245,7 +255,7 @@ export class BookingsService {
       month: day.getUTCMonth() + 1,
       day: day.getUTCDate(),
     };
-    const { allowed, slots } = await this.freeSlots(
+    const { allowed, slots, minNoticeMinutes } = await this.freeSlots(
       search,
       addDays(utcDay, -1), // a local date is always within one day of the UTC date
       addDays(utcDay, 1),
@@ -253,32 +263,43 @@ export class BookingsService {
     const slot = slots.find((s) => s.startAt === startAt);
     if (slot) return slot;
     if (allowed.some((a) => a.startAt === startAt)) throw slotTaken();
+    if (startAt > this.now() && startAt < this.now() + minNoticeMinutes * MINUTE_MS) {
+      throw new AppError(
+        'TOO_SOON',
+        `This consultant must be booked at least ${inWords(minNoticeMinutes)} ahead.`,
+      );
+    }
     throw new AppError('INVALID_SLOT', 'That time is not an available slot.');
   }
 
   /**
-   * `allowed`: slots the weekly rules give, from now until the booking limit. `slots`: those where
-   * the consultant, and everybody in `alsoFree`, has no other session.
+   * `allowed`: slots the consultant's hours give, from the minimum notice until the booking limit.
+   * `slots`: those where the consultant has no other session within their buffer, and everybody in
+   * `alsoFree` has none at the same time.
    * The difference is what tells "someone just took it" apart from "that was never a slot".
    */
   private async freeSlots(search: SlotSearch, from: LocalDate, to: LocalDate) {
     const { consultantId, durationMinutes, alsoFree = [], exceptBookingId } = search;
-    const { timezone, slots } = await this.availability.slotsFor(
+    const { timezone, slots, bookingRules } = await this.availability.slotsFor(
       consultantId,
       durationMinutes,
       from,
       to,
     );
-    const allowed = slots.filter((s) => s.startAt > this.now() && s.startAt <= this.latestStart());
-    if (allowed.length === 0) return { timezone, allowed, slots: [] };
+    const { minNoticeMinutes } = bookingRules;
+    const bufferMs = bookingRules.bufferMinutes * MINUTE_MS;
+    const earliest = this.now() + minNoticeMinutes * MINUTE_MS;
+    const allowed = slots.filter(
+      (s) => s.startAt > this.now() && s.startAt >= earliest && s.startAt <= this.latestStart(),
+    );
+    if (allowed.length === 0) return { timezone, allowed, slots: [], minNoticeMinutes };
     const first = allowed[0]!.startAt;
     const last = allowed[allowed.length - 1]!.endAt;
-    const busy = await this.bookings.listBusy(
-      [consultantId, ...alsoFree],
-      first,
-      last,
-      exceptBookingId,
-    );
-    return { timezone, allowed, slots: allowed.filter((s) => !busy.some((b) => overlaps(s, b))) };
+    const [given, others] = await Promise.all([
+      this.bookings.listBusy([consultantId], first - bufferMs, last + bufferMs, exceptBookingId),
+      this.bookings.listBusy(alsoFree, first, last, exceptBookingId),
+    ]);
+    const free = allowed.filter((s) => isClear(s, given, bufferMs) && isClear(s, others));
+    return { timezone, allowed, slots: free, minNoticeMinutes };
   }
 }

@@ -67,7 +67,7 @@ export class BookingsController {
   @ApiOperation({
     summary: 'List free slots',
     description:
-      "Slots the consultant offers for that service between two calendar dates (inclusive, in the consultant's time zone, at most 31 days). Left out: past times, times more than 90 days ahead, and times when the consultant or you already have a session.",
+      "Slots the consultant offers for that service between two calendar dates (inclusive, in the consultant's time zone, at most 31 days). Left out: past times, times within the consultant's minimum notice, times more than 90 days ahead, times when the consultant or you already have a session, and times inside the consultant's buffer around a session.",
   })
   @ApiZodQuery(slotsQuery)
   @ApiJson(200, 'SlotList', 'Free slots in UTC')
@@ -92,7 +92,7 @@ export class BookingsController {
   @ApiOperation({
     summary: 'Book a slot',
     description:
-      '`startAt` must be a slot from `/bookings/slots`. `409 SLOT_TAKEN` if someone else got it first, `409 CUSTOMER_BUSY` if you already have a session that overlaps it (on either side), `409 CANNOT_BOOK_SELF` for your own service, `422 INVALID_SLOT` if it was never a slot, `422 TOO_FAR_AHEAD` beyond 90 days.',
+      "`startAt` must be a slot from `/bookings/slots`. `409 SLOT_TAKEN` if someone else got it first, `409 CUSTOMER_BUSY` if you already have a session that overlaps it (on either side), `409 CANNOT_BOOK_SELF` for your own service, `422 INVALID_SLOT` if it was never a slot, `422 TOO_SOON` within the consultant's minimum notice, `422 TOO_FAR_AHEAD` beyond 90 days.",
   })
   @ApiZodBody(createBookingSchema, {
     serviceId: '00000000-0000-4000-8000-000000000000',
@@ -103,7 +103,7 @@ export class BookingsController {
   @ApiJson(
     422,
     'Error',
-    'Not an available slot (INVALID_SLOT), or more than 90 days ahead (TOO_FAR_AHEAD)',
+    'Not an available slot (INVALID_SLOT), too soon (TOO_SOON) or too far ahead (TOO_FAR_AHEAD)',
   )
   async book(
     @CurrentUser() user: AuthUser,
@@ -152,13 +152,13 @@ export class BookingsController {
   @ApiOperation({
     summary: 'Move a booking to another slot',
     description:
-      'Either side, before the session starts. `startAt` must be a slot from `/bookings/{id}/slots`. The price stays the same. If the new time is refused (`409 SLOT_TAKEN`, `409 CUSTOMER_BUSY`, `422 INVALID_SLOT`, `422 TOO_FAR_AHEAD`) the booking stays where it was.',
+      'Either side, before the session starts. `startAt` must be a slot from `/bookings/{id}/slots`. The price stays the same. If the new time is refused (`409 SLOT_TAKEN`, `409 CUSTOMER_BUSY`, `422 INVALID_SLOT`, `422 TOO_SOON`, `422 TOO_FAR_AHEAD`) the booking stays where it was.',
   })
   @ApiIdParam()
   @ApiZodBody(rescheduleSchema, { startAt: '2026-12-21T03:30:00.000Z' })
   @ApiJson(200, 'BookingEnvelope', 'Moved')
   @ApiErrors(400, 404, 409)
-  @ApiJson(422, 'Error', 'Not an available slot, or more than 90 days ahead')
+  @ApiJson(422, 'Error', 'Not an available slot, too soon, or more than 90 days ahead')
   async reschedule(
     @CurrentUser() user: AuthUser,
     @Param(new ZodValidationPipe(bookingIdParam)) { id }: BookingIdParam,

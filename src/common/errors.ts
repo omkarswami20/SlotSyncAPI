@@ -36,6 +36,7 @@ export const ERROR_STATUS = {
   // 422: well formed, but not possible
   INVALID_SLOT: 422,
   TOO_FAR_AHEAD: 422,
+  TOO_SOON: 422,
   // 429: slow down (see the Retry-After header)
   RATE_LIMITED: 429,
   // 5xx: our side

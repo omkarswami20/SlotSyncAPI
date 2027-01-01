@@ -5,7 +5,13 @@ import { RequirePermission } from '../../common/decorators/require-permission.de
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.ts';
 import type { AuthUser } from '../../common/types.ts';
 import { ApiErrors, ApiJson, ApiZodBody } from '../../openapi/decorators.ts';
-import { formatClock, scheduleSchema, type ScheduleInput } from './availability.schemas.ts';
+import {
+  bookingRulesSchema,
+  formatClock,
+  scheduleSchema,
+  type BookingRules,
+  type ScheduleInput,
+} from './availability.schemas.ts';
 import { AvailabilityService, type Schedule } from './availability.service.ts';
 
 const present = (schedule: Schedule) => ({
@@ -51,5 +57,30 @@ export class AvailabilityController {
     @Body(new ZodValidationPipe(scheduleSchema)) input: ScheduleInput,
   ) {
     return present(await this.availability.setSchedule(user.id, input));
+  }
+
+  @Get('settings')
+  @RequirePermission('availability:manage')
+  @ApiOperation({ summary: 'My booking rules (consultant)' })
+  @ApiJson(200, 'BookingRules', 'Buffer and minimum notice, 0 until first set')
+  getSettings(@CurrentUser() user: AuthUser) {
+    return this.availability.getBookingRules(user.id);
+  }
+
+  @Put('settings')
+  @RequirePermission('availability:manage')
+  @ApiOperation({
+    summary: 'Set the buffer and the minimum notice (consultant)',
+    description:
+      'For new bookings and for moved ones. Sessions that are already booked stay where they are.',
+  })
+  @ApiZodBody(bookingRulesSchema, { bufferMinutes: 15, minNoticeMinutes: 120 })
+  @ApiJson(200, 'BookingRules', 'Saved')
+  @ApiErrors(400)
+  setSettings(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodValidationPipe(bookingRulesSchema)) input: BookingRules,
+  ) {
+    return this.availability.setBookingRules(user.id, input);
   }
 }

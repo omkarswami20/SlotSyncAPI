@@ -32,17 +32,20 @@ export const MAX_RANGE_DAYS = 31;
 /**
  * Pure function: every bookable slot the weekly rules, or the exception of a date, produce between
  * two local dates (inclusive), in the consultant's time zone. It knows nothing about bookings or the clock.
- * A slot is `durationMinutes` long and slots start back to back from each range's start.
+ * A slot is `durationMinutes` long and they start from each range's start, one after the
+ * other with the buffer in between, so that a full day of sessions fits.
  */
 export function generateSlots(input: {
   timeZone: string;
   rules: readonly Rule[];
   exceptions?: readonly DayException[];
   durationMinutes: number;
+  bufferMinutes?: number;
   from: LocalDate;
   to: LocalDate;
 }): Slot[] {
-  const { timeZone, rules, exceptions = [], durationMinutes, from, to } = input;
+  const { timeZone, rules, exceptions = [], durationMinutes, bufferMinutes = 0 } = input;
+  const { from, to } = input;
   const changedDays = new Map(exceptions.map((e) => [e.date, e.hours]));
   const days = daysBetween(from, to);
   if (days < 0 || days >= MAX_RANGE_DAYS) throw new RangeError('Date range out of bounds.');
@@ -57,7 +60,7 @@ export function generateSlots(input: {
       for (
         let minute = range.startMinute;
         minute + durationMinutes <= range.endMinute;
-        minute += durationMinutes
+        minute += durationMinutes + bufferMinutes
       ) {
         const startAt = localToUtc(date, minute, timeZone);
         if (startAt === null) continue; // wall time skipped by a daylight-saving change

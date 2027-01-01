@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { conflict } from '../../common/errors.ts';
 import { formatLocalDate, type LocalDate } from '../../common/time.ts';
 import { AvailabilityRepository } from './availability.repository.ts';
-import { parseClock, type ScheduleInput } from './availability.schemas.ts';
+import { parseClock, type BookingRules, type ScheduleInput } from './availability.schemas.ts';
 import { ExceptionsRepository } from './exceptions.repository.ts';
 import { generateSlots, MAX_RANGE_DAYS, type Rule, type Slot } from './slots.ts';
 
@@ -48,15 +48,27 @@ export class AvailabilityService {
     return this.getSchedule(consultantId);
   }
 
+  getBookingRules(consultantId: string): Promise<BookingRules> {
+    return this.availability.getBookingRules(consultantId);
+  }
+
+  async setBookingRules(consultantId: string, rules: BookingRules): Promise<BookingRules> {
+    await this.availability.saveBookingRules(consultantId, rules);
+    return this.getBookingRules(consultantId);
+  }
+
   /** Every slot the weekly rules and the changed days allow (ignores existing bookings and the clock). */
   async slotsFor(
     consultantId: string,
     durationMinutes: number,
     from: LocalDate,
     to: LocalDate,
-  ): Promise<{ timezone: string | null; slots: Slot[] }> {
-    const { timezone, rules } = await this.getSchedule(consultantId);
-    if (!timezone) return { timezone: null, slots: [] };
+  ): Promise<{ timezone: string | null; slots: Slot[]; bookingRules: BookingRules }> {
+    const [{ timezone, rules }, bookingRules] = await Promise.all([
+      this.getSchedule(consultantId),
+      this.getBookingRules(consultantId),
+    ]);
+    if (!timezone) return { timezone: null, slots: [], bookingRules };
     const exceptions = await this.exceptions.listFrom(
       consultantId,
       formatLocalDate(from),
@@ -64,7 +76,16 @@ export class AvailabilityService {
     );
     return {
       timezone,
-      slots: generateSlots({ timeZone: timezone, rules, exceptions, durationMinutes, from, to }),
+      bookingRules,
+      slots: generateSlots({
+        timeZone: timezone,
+        rules,
+        exceptions,
+        durationMinutes,
+        bufferMinutes: bookingRules.bufferMinutes,
+        from,
+        to,
+      }),
     };
   }
 }

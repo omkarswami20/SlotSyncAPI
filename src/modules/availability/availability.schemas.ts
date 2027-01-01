@@ -50,4 +50,21 @@ export const scheduleSchema = z
     });
   });
 
+export const bookingRulesSchema = z.object({
+  bufferMinutes: z
+    .number()
+    .int()
+    .min(0)
+    .max(120)
+    .multipleOf(5)
+    .describe('Minutes kept free before and after every session you give'),
+  minNoticeMinutes: z
+    .number()
+    .int()
+    .min(0)
+    .max(14 * 24 * 60)
+    .describe('How long before its start a session can still be booked'),
+});
+
+export type BookingRules = z.output<typeof bookingRulesSchema>;
 export type ScheduleInput = z.output<typeof scheduleSchema>;

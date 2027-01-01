@@ -80,7 +80,7 @@ A consultant sets a fee in rupees per service. Each booking stores the fee and t
 
 ## Not built yet
 
-Payments, email verification, password reset, buffers between sessions, recurring bookings, Redis-backed rate limiting, metrics. See `docs/PRD.md` for the full list and order, and `docs/limitations.md`.
+Payments, email verification, password reset, recurring bookings, Redis-backed rate limiting, metrics. See `docs/PRD.md` for the full list and order, and `docs/limitations.md`.
 
 ## Quick start
 
@@ -124,6 +124,7 @@ Interactive docs with request examples: `/docs` (Swagger UI) and `/openapi.json`
 | GET / POST  | `/services/mine`, `/services`                           | consultant           |
 | DELETE      | `/services/:id` (deactivate)                            | consultant           |
 | GET / PUT   | `/availability/mine`                                    | consultant           |
+| GET / PUT   | `/availability/settings` (buffer, minimum notice)       | consultant           |
 | GET / POST  | `/availability/exceptions` (days off, other hours)      | consultant           |
 | DELETE      | `/availability/exceptions/:id`                          | consultant           |
 | GET         | `/bookings/slots?consultantId=&serviceId=&from=&to=`    | customer, consultant |
@@ -150,7 +151,7 @@ Interactive docs with request examples: `/docs` (Swagger UI) and `/openapi.json`
 | `409`  | `EMAIL_TAKEN`, `APPLICATION_PENDING`, `ALREADY_REVIEWED`, `TOO_MANY_SERVICES`, `RULE_OVERLAP`, `SCHEDULE_NOT_SET`, `SLOT_TAKEN`, `CUSTOMER_BUSY`, `CANNOT_BOOK_SELF`, `ALREADY_CANCELLED`, `CANNOT_SUSPEND_SELF`, `LAST_ADMIN`, `NOT_FAILED` | valid, but conflicts with the current state                                         |
 | `413`  | `PAYLOAD_TOO_LARGE`                                                                                                                                                                                                                          | body over 100 kB                                                                    |
 | `415`  | `UNSUPPORTED_MEDIA_TYPE`                                                                                                                                                                                                                     | the body is not JSON                                                                |
-| `422`  | `INVALID_SLOT`, `TOO_FAR_AHEAD`                                                                                                                                                                                                              | not a slot the server offers, or more than 90 days ahead                            |
+| `422`  | `INVALID_SLOT`, `TOO_SOON`, `TOO_FAR_AHEAD`                                                                                                                                                                                                  | not a slot the server offers, within the minimum notice, or more than 90 days ahead |
 | `429`  | `RATE_LIMITED`                                                                                                                                                                                                                               | wait for the seconds in `Retry-After`                                               |
 | `500`  | `INTERNAL_ERROR`                                                                                                                                                                                                                             | a bug: the log line has the same `requestId`                                        |
 | `502`  | `AI_UNAVAILABLE`                                                                                                                                                                                                                             | the AI provider failed                                                              |

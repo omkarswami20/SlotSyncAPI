@@ -52,6 +52,8 @@ A consultant account without the customer role cannot book.
 | Services | 15 to 240 minutes in steps of 5; fee 0 to 100,000 whole rupees; at most 20 active per consultant |
 | Hours | weekly rules in the consultant's time zone; rules on one day may not overlap; at most 50 rules |
 | Changed days | one entry per date, from today until 365 days ahead, in the consultant's time zone: blocked, or other hours (at most 10 ranges). Saving a date again replaces it. Booked sessions stay; the ones outside the new hours are listed for the consultant until they are moved or cancelled |
+| Buffer | 0 to 120 minutes in steps of 5, 0 at first. Kept free before and after every session the consultant gives, against all their sessions. Not asked from the customer's own calendar. Slots start one buffer apart. A change applies to new and moved bookings only |
+| Minimum notice | 0 to 14 days, 0 at first. Applies to booking and to the new time of a move, for both people |
 | Slots | generated on request, never stored; at most 31 days per request; from now to 90 days ahead; only times when both sides are free |
 | Booking | the start must be a slot the server would offer; nobody can book their own service |
 | Double booking | database triggers block an overlap for each person, as consultant or as customer |
@@ -71,7 +73,7 @@ A consultant account without the customer role cannot book.
 | Accounts | sign-up, login, logout, profile, change password | verify email, forgot password, delete account |
 | Roles | 4 roles, permission table, consultant approval | rejection reason |
 | Services | create, list, deactivate, fee | edit, reactivate, description, category |
-| Availability | weekly hours, time zone, daylight saving, days off, days with other hours | buffer, minimum notice |
+| Availability | weekly hours, time zone, daylight saving, days off, days with other hours, buffer, minimum notice | how far ahead, per consultant |
 | Booking | slots, book, list in pages, reschedule, cancel, race safety | detail, more filters, completed, no-show |
 | Discovery | catalog, AI search | search, filters, public profile, reviews |
 | Messages | booking messages in the app and by email, reminders, retry of failed ones | calendar file, preferences |
@@ -81,7 +83,7 @@ A consultant account without the customer role cannot book.
 
 ## 6. APIs that exist today
 
-Base path `/api/v1`, except health. 39 documented endpoints.
+Base path `/api/v1`, except health. 41 documented endpoints.
 
 | Method and path | Who | Purpose |
 | :-- | :-- | :-- |
@@ -97,6 +99,7 @@ Base path `/api/v1`, except health. 39 documented endpoints.
 | `GET /services/mine`, `POST /services` | consultant | list or add a service |
 | `DELETE /services/{id}` | consultant | deactivate a service |
 | `GET /availability/mine`, `PUT /availability/mine` | consultant | read or replace weekly hours |
+| `GET`, `PUT /availability/settings` | consultant | buffer and minimum notice |
 | `GET`, `POST /availability/exceptions`, `DELETE /availability/exceptions/{id}` | consultant | days off and days with other hours |
 | `GET /bookings/slots` | customer | free slots |
 | `POST /bookings` | customer | book |
@@ -149,15 +152,15 @@ Technical notes:
 | :-- | :-- |
 | `PATCH /services/{id}` | edit name, duration, fee, description; reactivate |
 | `GET`, `POST /availability/exceptions`, `DELETE /availability/exceptions/{id}` | done: days off and one-time other hours |
-| `PUT /availability/settings` | buffer minutes, minimum notice, how far ahead people can book |
+| `GET`, `PUT /availability/settings` | done: buffer minutes, minimum notice. Pending: how far ahead people can book |
 | `GET`, `PUT /consultants/me/profile` | headline, bio, skills, languages |
 
 - [ ] A fee change never changes an existing booking.
 - [x] A day off removes its slots at once; existing bookings stay and are returned as conflicts.
-- [ ] Buffer and minimum notice are applied when listing slots and again when booking.
-- [ ] Defaults (0 buffer, 0 notice, no limit) keep today's behaviour.
+- [x] Buffer and minimum notice are applied when listing slots and again when booking.
+- [x] Defaults (0 buffer, 0 notice, no limit) keep today's behaviour.
 
-Technical note: a buffer checked only in the service can lose a race, so the database guard must know about it too.
+Technical note: a buffer checked only in the service can lose a race, so the database guard knows about it too (migration 010).
 
 ### M3. Discovery and reviews (P2)
 | API | Purpose |
@@ -233,7 +236,7 @@ Recurring bookings, coupons, waiting list, Google Calendar sync, WhatsApp messag
 | Milestone | Change |
 | :-- | :-- |
 | M1 | `bookings`: more statuses |
-| M2 | settings, headline and bio on `consultant_profiles`; skills and languages; service description |
+| M2 | headline and bio on `consultant_profiles`; skills and languages; service description |
 | M3 | `reviews` |
 | M4 | `account_tokens`; `users.email_verified_at` |
 | M5 | `payments`, `payouts`, `webhook_events` |
