@@ -33,6 +33,9 @@ function toWhere(viewerId: string, q: SearchQuery) {
   add('s.duration_minutes >= ?', q.minDuration);
   add('s.duration_minutes <= ?', q.maxDuration);
   add('c.rating_average >= ?', q.minRating);
+  if (q.favourites === 'true') {
+    add('c.id IN (SELECT consultant_id FROM favourites WHERE customer_id = ?)', viewerId);
+  }
   return { where: `WHERE ${conditions.join(' AND ')}`, args };
 }
 

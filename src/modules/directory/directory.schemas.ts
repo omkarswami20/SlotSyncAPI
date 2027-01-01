@@ -21,6 +21,10 @@ export const searchQuery = z
     minDuration: minutes.describe('In minutes'),
     maxDuration: minutes.describe('In minutes'),
     minRating: z.coerce.number().min(1).max(5).optional(),
+    favourites: z
+      .enum(['true', 'false'])
+      .default('false')
+      .describe('true: only consultants I saved'),
     sort: z
       .enum(['name', 'price-low', 'price-high', 'rating'])
       .default('name')

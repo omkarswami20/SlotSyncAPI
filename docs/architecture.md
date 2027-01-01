@@ -85,6 +85,7 @@ src/
 | `availability_rules` | weekly working hours as local minutes, overlap guarded by a trigger |
 | `availability_exceptions`, `availability_exception_hours` | one date that does not follow the weekly hours; no hours means blocked |
 | `bookings` | UTC start/end, confirmed or cancelled, double booking and the consultant's buffer guarded by triggers for a new and for a moved booking |
+| `favourites` | consultants a customer saved; the pair is the primary key |
 | `reviews` | stars and text, one per booking: the booking id is the primary key, so two reviews cannot race |
 | `outbox` | messages about bookings: what to send, its fixed key, pending / delivered / dead |
 

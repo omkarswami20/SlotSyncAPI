@@ -18,6 +18,7 @@ export type Permission =
   | 'booking:read_own'
   | 'booking:cancel'
   | 'booking:reschedule'
+  | 'favourite:manage'
   | 'review:create'
   | 'notification:read_own'
   | 'notification:manage_failed'
@@ -36,6 +37,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'booking:read_own',
     'booking:cancel',
     'booking:reschedule',
+    'favourite:manage',
     'review:create',
   ],
   // Waiting for approval: only their own account and application.

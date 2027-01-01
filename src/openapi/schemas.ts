@@ -143,6 +143,7 @@ export const schemas = {
       services: { type: 'array', items: ref('Service') },
     },
   },
+  FavouriteState: { type: 'object', properties: { favourite: { type: 'boolean' } } },
   ConsultantsPage: {
     type: 'object',
     properties: {

@@ -62,6 +62,7 @@ A consultant account without the customer role cannot book.
 | Rescheduling | only the two parties, only before the start, to a slot the server offers; same price; refused means unchanged |
 | Public profile | name, headline, bio and active services, open without a login so the link can be shared. Headline and bio start as the text of the approved application. Hidden for suspended consultants and those without an active service. Never an email address |
 | Search | words in the service, the name or the headline (all must occur), price, duration, minimum rating; sorted by name, price or rating; at most 50 a page. Filters apply to single services, and only matching services are shown. With a minimum rating, people without reviews are left out. The rating filter uses the rounded average that is shown |
+| Favourites | a customer saves consultants, privately: the consultant is not told. Saving twice changes nothing. A suspended consultant disappears from the list and comes back with the account |
 | Reviews | 1 to 5 stars with optional text (at most 1000 characters), one per session, by its customer, after the end of a confirmed session. Cannot be changed or removed. Everybody can read them, with the first name of the author only. The average has one decimal |
 | Messages | both people hear about a booked, moved or cancelled session, and get a reminder one hour before |
 | Money | stored in paise; commission is 6% by default; price and commission are copied onto the booking |
@@ -78,7 +79,7 @@ A consultant account without the customer role cannot book.
 | Services | create, list, deactivate, fee | edit, reactivate, description, category |
 | Availability | weekly hours, time zone, daylight saving, days off, days with other hours, buffer, minimum notice | how far ahead, per consultant |
 | Booking | slots, book, list in pages, reschedule, cancel, race safety | detail, more filters, completed, no-show |
-| Discovery | catalog, AI search, public profile, reviews, search with filters | skills and languages |
+| Discovery | catalog, AI search, public profile, reviews, search with filters, favourites | skills and languages |
 | Messages | booking messages in the app and by email, reminders, retry of failed ones | calendar file, preferences |
 | Money | fee and commission recorded | payment, refund, payouts |
 | Admin | users, suspend, applications, earnings total | dashboard, booking list, audit log |
@@ -86,7 +87,7 @@ A consultant account without the customer role cannot book.
 
 ## 6. APIs that exist today
 
-Base path `/api/v1`, except health. 47 documented endpoints.
+Base path `/api/v1`, except health. 50 documented endpoints.
 
 | Method and path | Who | Purpose |
 | :-- | :-- | :-- |
@@ -101,6 +102,7 @@ Base path `/api/v1`, except health. 47 documented endpoints.
 | `GET /services/catalog` | customer | all consultants and their services at once; the web app uses `GET /consultants` |
 | `GET /consultants` | customer | search, filters, sorting, pages |
 | `GET /consultants/{id}` | anyone | public profile |
+| `GET`, `PUT`, `DELETE /consultants/{id}/favourite` | customer | saved or not; the list is `GET /consultants?favourites=true` |
 | `GET /consultants/{id}/reviews` | anyone | reviews, in pages |
 | `POST /bookings/{id}/review` | the customer | review a past session |
 | `GET`, `PUT /consultants/me/profile` | consultant | my headline and bio |
@@ -237,7 +239,7 @@ Recurring bookings, coupons, waiting list, Google Calendar sync, WhatsApp messag
 ## 8. Data model
 
 **Today:** `users`, `user_roles`, `sessions`, `consultant_applications`, `consultant_profiles`, `services`,
-`availability_rules`, `availability_exceptions`, `availability_exception_hours`, `bookings`, `reviews`, `outbox`, `schema_migrations`.
+`availability_rules`, `availability_exceptions`, `availability_exception_hours`, `bookings`, `reviews`, `favourites`, `outbox`, `schema_migrations`.
 
 **Planned additions**
 

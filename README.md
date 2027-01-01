@@ -112,40 +112,41 @@ Then start **SlotsyncWeb** (`npm run dev` there, http://localhost:5173). The def
 
 Interactive docs with request examples: `/docs` (Swagger UI) and `/openapi.json`.
 
-| Method      | Path                                                                                          | Who                  |
-| :---------- | :-------------------------------------------------------------------------------------------- | :------------------- |
-| POST        | `/auth/register`, `/auth/login`                                                               | anyone               |
-| POST        | `/auth/logout`                                                                                | anyone               |
-| GET / PATCH | `/auth/me`                                                                                    | logged in            |
-| POST        | `/auth/change-password`                                                                       | logged in            |
-| POST        | `/consultant-applications`                                                                    | customer             |
-| GET         | `/consultant-applications/mine`                                                               | customer, consultant |
-| GET         | `/consultants?q=&minPrice=&maxPrice=&minDuration=&maxDuration=&minRating=&sort=&page=&limit=` | customer, consultant |
-| GET         | `/consultants/:id` (public profile)                                                           | anyone               |
-| GET         | `/consultants/:id/reviews?page=&limit=`                                                       | anyone               |
-| POST        | `/bookings/:id/review` (once, after the session)                                              | its customer         |
-| GET / PUT   | `/consultants/me/profile` (headline, bio)                                                     | consultant           |
-| GET         | `/services/catalog`                                                                           | customer, consultant |
-| GET / POST  | `/services/mine`, `/services`                                                                 | consultant           |
-| DELETE      | `/services/:id` (deactivate)                                                                  | consultant           |
-| GET / PUT   | `/availability/mine`                                                                          | consultant           |
-| GET / PUT   | `/availability/settings` (buffer, minimum notice)                                             | consultant           |
-| GET / POST  | `/availability/exceptions` (days off, other hours)                                            | consultant           |
-| DELETE      | `/availability/exceptions/:id`                                                                | consultant           |
-| GET         | `/bookings/slots?consultantId=&serviceId=&from=&to=`                                          | customer, consultant |
-| POST        | `/bookings`                                                                                   | customer, consultant |
-| GET         | `/bookings?view=&page=&limit=` (mine, either side)                                            | customer, consultant |
-| POST        | `/bookings/:id/cancel`                                                                        | the two parties      |
-| GET         | `/bookings/:id/slots?from=&to=` (where it can move to)                                        | the two parties      |
-| POST        | `/bookings/:id/reschedule`                                                                    | the two parties      |
-| GET         | `/notifications?page=&limit=`                                                                 | logged in (own)      |
-| POST        | `/notifications/:id/read`, `/notifications/read-all`                                          | logged in (own)      |
-| GET         | `/admin/notifications/failed?page=&limit=`                                                    | admin                |
-| POST        | `/admin/notifications/:id/retry`                                                              | admin                |
-| GET         | `/admin/users?page=&limit=`                                                                   | admin                |
-| POST        | `/admin/users/:id/suspend`, `/unsuspend`                                                      | admin                |
-| GET         | `/admin/consultant-applications?status=`                                                      | admin                |
-| POST        | `/admin/consultant-applications/:id/approve`, `/reject`                                       | admin                |
+| Method             | Path                                                                                          | Who                  |
+| :----------------- | :-------------------------------------------------------------------------------------------- | :------------------- |
+| POST               | `/auth/register`, `/auth/login`                                                               | anyone               |
+| POST               | `/auth/logout`                                                                                | anyone               |
+| GET / PATCH        | `/auth/me`                                                                                    | logged in            |
+| POST               | `/auth/change-password`                                                                       | logged in            |
+| POST               | `/consultant-applications`                                                                    | customer             |
+| GET                | `/consultant-applications/mine`                                                               | customer, consultant |
+| GET                | `/consultants?q=&minPrice=&maxPrice=&minDuration=&maxDuration=&minRating=&sort=&page=&limit=` | customer, consultant |
+| GET                | `/consultants/:id` (public profile)                                                           | anyone               |
+| GET / PUT / DELETE | `/consultants/:id/favourite` (list: `/consultants?favourites=true`)                           | customer, consultant |
+| GET                | `/consultants/:id/reviews?page=&limit=`                                                       | anyone               |
+| POST               | `/bookings/:id/review` (once, after the session)                                              | its customer         |
+| GET / PUT          | `/consultants/me/profile` (headline, bio)                                                     | consultant           |
+| GET                | `/services/catalog`                                                                           | customer, consultant |
+| GET / POST         | `/services/mine`, `/services`                                                                 | consultant           |
+| DELETE             | `/services/:id` (deactivate)                                                                  | consultant           |
+| GET / PUT          | `/availability/mine`                                                                          | consultant           |
+| GET / PUT          | `/availability/settings` (buffer, minimum notice)                                             | consultant           |
+| GET / POST         | `/availability/exceptions` (days off, other hours)                                            | consultant           |
+| DELETE             | `/availability/exceptions/:id`                                                                | consultant           |
+| GET                | `/bookings/slots?consultantId=&serviceId=&from=&to=`                                          | customer, consultant |
+| POST               | `/bookings`                                                                                   | customer, consultant |
+| GET                | `/bookings?view=&page=&limit=` (mine, either side)                                            | customer, consultant |
+| POST               | `/bookings/:id/cancel`                                                                        | the two parties      |
+| GET                | `/bookings/:id/slots?from=&to=` (where it can move to)                                        | the two parties      |
+| POST               | `/bookings/:id/reschedule`                                                                    | the two parties      |
+| GET                | `/notifications?page=&limit=`                                                                 | logged in (own)      |
+| POST               | `/notifications/:id/read`, `/notifications/read-all`                                          | logged in (own)      |
+| GET                | `/admin/notifications/failed?page=&limit=`                                                    | admin                |
+| POST               | `/admin/notifications/:id/retry`                                                              | admin                |
+| GET                | `/admin/users?page=&limit=`                                                                   | admin                |
+| POST               | `/admin/users/:id/suspend`, `/unsuspend`                                                      | admin                |
+| GET                | `/admin/consultant-applications?status=`                                                      | admin                |
+| POST               | `/admin/consultant-applications/:id/approve`, `/reject`                                       | admin                |
 
 | Status | Codes                                                                                                                                                                                                                                                         | Meaning                                                                             |
 | :----- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :---------------------------------------------------------------------------------- |
