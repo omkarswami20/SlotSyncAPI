@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { conflict } from '../../common/errors.ts';
-import type { LocalDate } from '../../common/time.ts';
+import { formatLocalDate, type LocalDate } from '../../common/time.ts';
 import { AvailabilityRepository } from './availability.repository.ts';
 import { parseClock, type ScheduleInput } from './availability.schemas.ts';
-import { generateSlots, type Rule, type Slot } from './slots.ts';
+import { ExceptionsRepository } from './exceptions.repository.ts';
+import { generateSlots, MAX_RANGE_DAYS, type Rule, type Slot } from './slots.ts';
 
 export interface Schedule {
   timezone: string | null;
@@ -13,7 +14,10 @@ export interface Schedule {
 /** A consultant's weekly working hours and time zone. */
 @Injectable()
 export class AvailabilityService {
-  constructor(private readonly availability: AvailabilityRepository) {}
+  constructor(
+    private readonly availability: AvailabilityRepository,
+    private readonly exceptions: ExceptionsRepository,
+  ) {}
 
   async getSchedule(consultantId: string): Promise<Schedule> {
     const [timezone, rules] = await Promise.all([
@@ -44,7 +48,7 @@ export class AvailabilityService {
     return this.getSchedule(consultantId);
   }
 
-  /** Every slot the weekly rules allow (ignores existing bookings and the clock). */
+  /** Every slot the weekly rules and the changed days allow (ignores existing bookings and the clock). */
   async slotsFor(
     consultantId: string,
     durationMinutes: number,
@@ -53,9 +57,14 @@ export class AvailabilityService {
   ): Promise<{ timezone: string | null; slots: Slot[] }> {
     const { timezone, rules } = await this.getSchedule(consultantId);
     if (!timezone) return { timezone: null, slots: [] };
+    const exceptions = await this.exceptions.listFrom(
+      consultantId,
+      formatLocalDate(from),
+      MAX_RANGE_DAYS,
+    );
     return {
       timezone,
-      slots: generateSlots({ timeZone: timezone, rules, durationMinutes, from, to }),
+      slots: generateSlots({ timeZone: timezone, rules, exceptions, durationMinutes, from, to }),
     };
   }
 }

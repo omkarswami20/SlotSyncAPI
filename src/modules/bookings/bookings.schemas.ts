@@ -1,10 +1,5 @@
 import { z } from 'zod';
-import { parseLocalDate } from '../../common/time.ts';
-
-const localDate = z
-  .string()
-  .refine((v) => parseLocalDate(v) !== null, 'Use YYYY-MM-DD')
-  .meta({ format: 'date', description: "A calendar date in the consultant's time zone" });
+import { localDate } from '../../common/schemas.ts';
 
 export const slotsQuery = z.object({
   consultantId: z.uuid(),

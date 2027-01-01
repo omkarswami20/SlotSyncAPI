@@ -7,6 +7,7 @@ One page on how scheduling works and why. The SQL is in `migrations/002`, `003`,
 ```text
 consultant_profiles  1 ── 1  user      time zone (IANA, e.g. Asia/Kolkata)
 availability_rules   n ── 1  user      weekly rule: weekday + start/end minute (local wall clock)
+availability_exceptions n ── 1 user    one date with its own hours, or none (blocked)
 services             n ── 1  user      name + duration (15-240 min, steps of 5), can be deactivated
 bookings             n ── 1  consultant, customer, service    UTC start/end, confirmed | cancelled
 ```
@@ -15,7 +16,7 @@ bookings             n ── 1  consultant, customer, service    UTC start/end,
 
 1. **Instants are UTC milliseconds** in the database and ISO 8601 UTC strings in the API. Nothing else is stored.
 2. **Weekly availability is local wall-clock time plus one IANA zone.** "Monday 09:00-13:00 Asia/Kolkata" is stored as weekday 1, minutes 540-780, zone `Asia/Kolkata`. It is turned into UTC only when slots are generated, so 09:00 stays 09:00 across daylight-saving changes.
-3. **Slots are generated, never stored.** `generateSlots()` (pure, unit tested) walks each calendar date in the range, applies that weekday's rules and steps by the service duration. Slots start back to back from each rule's start.
+3. **Slots are generated, never stored.** `generateSlots()` (pure, unit tested) walks each calendar date in the range, applies the exception of that date, or else that weekday's rules, and steps by the service duration. Slots start back to back from each rule's start.
 4. **Daylight saving edge cases:** a wall time that does not exist (spring forward) is skipped; one that happens twice (fall back) uses the earlier instant.
 5. **Dates in the slots query are calendar dates in the consultant's zone**, at most 31 days per request.
 6. The server decides what a valid slot is. A booking request only names a start time, and it is accepted only if the server would have offered exactly that slot.
@@ -42,6 +43,7 @@ Tests: a race of two simultaneous requests ends with exactly one `201` and one `
 | Who books | `customer` and `consultant` roles (a consultant may book others, never themselves) |
 | Who cancels | the customer or the consultant of that booking, before it starts. Others get `404` |
 | Who reschedules | the customer or the consultant, before it starts, to a slot of `GET /bookings/{id}/slots`. Price and commission do not change. If both move it at once, the last one wins and both moves are announced |
+| Changing one day | existing bookings stay. The ones outside the new hours are found again on every read, not stored, so the list is right after a move, a cancellation, or a booking made in the same moment |
 | Deactivating a service | existing bookings stay and can still be moved; no new ones |
 | Suspending a consultant | their future sessions are cancelled in the same batch, with a reason the customer sees, and both people get a message. Unsuspending does not restore them |
 | Which slots are shown | only times when both the consultant and the viewer are free |

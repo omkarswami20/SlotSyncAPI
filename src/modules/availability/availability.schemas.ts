@@ -9,7 +9,13 @@ export function parseClock(value: string): number | null {
   return Number(m[2]) < 60 && minutes <= 1440 ? minutes : null;
 }
 
-const clock = z.string().refine((v) => parseClock(v) !== null, 'Use HH:MM, for example 09:30');
+/** Minutes after midnight -> "HH:MM". */
+export const formatClock = (minutes: number) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+export const clockTime = z
+  .string()
+  .refine((v) => parseClock(v) !== null, 'Use HH:MM, for example 09:30');
 
 export const scheduleSchema = z
   .object({
@@ -18,8 +24,8 @@ export const scheduleSchema = z
       .array(
         z.object({
           weekday: z.number().int().min(0).max(6).describe('0 = Sunday'),
-          start: clock,
-          end: clock,
+          start: clockTime,
+          end: clockTime,
         }),
       )
       .max(50),

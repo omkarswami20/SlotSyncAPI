@@ -1,9 +1,25 @@
-import { addDays, daysBetween, localToUtc, weekdayOf, type LocalDate } from '../../common/time.ts';
+import {
+  addDays,
+  daysBetween,
+  formatLocalDate,
+  localToUtc,
+  weekdayOf,
+  type LocalDate,
+} from '../../common/time.ts';
 
-export interface Rule {
-  weekday: number; // 0 = Sunday
+export interface TimeRange {
   startMinute: number;
   endMinute: number;
+}
+
+export interface Rule extends TimeRange {
+  weekday: number; // 0 = Sunday
+}
+
+/** The hours of one date instead of the weekly ones. No hours: the day is blocked. */
+export interface DayException {
+  date: string; // YYYY-MM-DD
+  hours: TimeRange[];
 }
 
 export interface Slot {
@@ -14,18 +30,20 @@ export interface Slot {
 export const MAX_RANGE_DAYS = 31;
 
 /**
- * Pure function: every bookable slot the weekly rules produce between two local dates
- * (inclusive), in the consultant's time zone. It knows nothing about bookings or the clock.
- * A slot is `durationMinutes` long and slots start back to back from each rule's start.
+ * Pure function: every bookable slot the weekly rules, or the exception of a date, produce between
+ * two local dates (inclusive), in the consultant's time zone. It knows nothing about bookings or the clock.
+ * A slot is `durationMinutes` long and slots start back to back from each range's start.
  */
 export function generateSlots(input: {
   timeZone: string;
   rules: readonly Rule[];
+  exceptions?: readonly DayException[];
   durationMinutes: number;
   from: LocalDate;
   to: LocalDate;
 }): Slot[] {
-  const { timeZone, rules, durationMinutes, from, to } = input;
+  const { timeZone, rules, exceptions = [], durationMinutes, from, to } = input;
+  const changedDays = new Map(exceptions.map((e) => [e.date, e.hours]));
   const days = daysBetween(from, to);
   if (days < 0 || days >= MAX_RANGE_DAYS) throw new RangeError('Date range out of bounds.');
 
@@ -33,11 +51,12 @@ export function generateSlots(input: {
   for (let i = 0; i <= days; i++) {
     const date = addDays(from, i);
     const weekday = weekdayOf(date);
-    for (const rule of rules) {
-      if (rule.weekday !== weekday) continue;
+    const hours =
+      changedDays.get(formatLocalDate(date)) ?? rules.filter((r) => r.weekday === weekday);
+    for (const range of hours) {
       for (
-        let minute = rule.startMinute;
-        minute + durationMinutes <= rule.endMinute;
+        let minute = range.startMinute;
+        minute + durationMinutes <= range.endMinute;
         minute += durationMinutes
       ) {
         const startAt = localToUtc(date, minute, timeZone);

@@ -82,6 +82,7 @@ src/
 | `consultant_profiles` | a consultant's IANA time zone |
 | `services` | what a consultant offers: name, duration and fee |
 | `availability_rules` | weekly working hours as local minutes, overlap guarded by a trigger |
+| `availability_exceptions`, `availability_exception_hours` | one date that does not follow the weekly hours; no hours means blocked |
 | `bookings` | UTC start/end, confirmed or cancelled, double-booking guarded by triggers for a new and for a moved booking |
 | `outbox` | messages about bookings: what to send, its fixed key, pending / delivered / dead |
 

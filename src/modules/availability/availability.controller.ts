@@ -5,18 +5,15 @@ import { RequirePermission } from '../../common/decorators/require-permission.de
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.ts';
 import type { AuthUser } from '../../common/types.ts';
 import { ApiErrors, ApiJson, ApiZodBody } from '../../openapi/decorators.ts';
-import { scheduleSchema, type ScheduleInput } from './availability.schemas.ts';
+import { formatClock, scheduleSchema, type ScheduleInput } from './availability.schemas.ts';
 import { AvailabilityService, type Schedule } from './availability.service.ts';
-
-const clock = (minutes: number) =>
-  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
 const present = (schedule: Schedule) => ({
   timezone: schedule.timezone,
   rules: schedule.rules.map((r) => ({
     weekday: r.weekday,
-    start: clock(r.startMinute),
-    end: clock(r.endMinute),
+    start: formatClock(r.startMinute),
+    end: formatClock(r.endMinute),
   })),
 });
 

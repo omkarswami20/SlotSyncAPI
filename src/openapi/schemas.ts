@@ -17,6 +17,13 @@ const notification = {
   readAt: { type: 'string', format: 'date-time', nullable: true },
   createdAt: { type: 'string', format: 'date-time' },
 };
+const timeRange = {
+  type: 'object',
+  properties: {
+    start: { type: 'string', example: '09:00' },
+    end: { type: 'string', example: '13:00' },
+  },
+};
 const pageNumbers = {
   page: { type: 'integer' },
   limit: { type: 'integer' },
@@ -123,6 +130,36 @@ export const schemas = {
           },
         },
       },
+    },
+  },
+  DayException: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      date: { type: 'string', format: 'date', description: 'In your time zone' },
+      hours: { type: 'array', items: timeRange, description: 'Empty: the day is blocked' },
+      conflicts: {
+        type: 'array',
+        description: 'Sessions that stay booked although they are outside these hours',
+        items: {
+          type: 'object',
+          properties: {
+            bookingId: { type: 'string', format: 'uuid' },
+            customerName: { type: 'string' },
+            serviceName: { type: 'string' },
+            startAt: { type: 'string', format: 'date-time' },
+            endAt: { type: 'string', format: 'date-time' },
+          },
+        },
+      },
+    },
+  },
+  DayExceptionEnvelope: { type: 'object', properties: { exception: ref('DayException') } },
+  DayExceptionsPage: {
+    type: 'object',
+    properties: {
+      exceptions: { type: 'array', items: ref('DayException') },
+      ...pageNumbers,
     },
   },
   Slot: {

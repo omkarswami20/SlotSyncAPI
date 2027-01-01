@@ -102,6 +102,19 @@ export function formatInZone(utcMs: number, timeZone: string): string {
   return `${text.replace(/\u202f/g, ' ')} (${timeZone} time)`;
 }
 
+/** The calendar date and the minute of the day that a clock in the zone shows at an instant. */
+export function toLocal(utcMs: number, timeZone: string): { date: LocalDate; minute: number } {
+  const wall = new Date(utcMs + zoneOffsetMs(utcMs, timeZone));
+  return {
+    date: {
+      year: wall.getUTCFullYear(),
+      month: wall.getUTCMonth() + 1,
+      day: wall.getUTCDate(),
+    },
+    minute: wall.getUTCHours() * 60 + wall.getUTCMinutes(),
+  };
+}
+
 /** 0 = Sunday ... 6 = Saturday. */
 export function weekdayOf(d: LocalDate): number {
   return new Date(Date.UTC(d.year, d.month - 1, d.day)).getUTCDay();

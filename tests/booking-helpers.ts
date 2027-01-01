@@ -6,7 +6,7 @@ export type Agent = Awaited<ReturnType<typeof signedUpAgent>>['agent'];
 const now = new Date();
 const today = { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1, day: now.getUTCDate() };
 /** Far enough away that no test depends on the time of day. */
-const SLOT_DAY = formatLocalDate(addDays(today, 2));
+export const SLOT_DAY = formatLocalDate(addDays(today, 2));
 export const DAY_QUERY = `from=${SLOT_DAY}&to=${SLOT_DAY}`;
 
 /** A consultant open 09:00-13:00 every day with one 60 minute service. */

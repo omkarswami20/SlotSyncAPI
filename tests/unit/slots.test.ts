@@ -58,6 +58,25 @@ describe('generateSlots', () => {
     expect(starts(slots)).toEqual(['2026-03-08T06:30:00.000Z', '2026-03-08T07:30:00.000Z']);
   });
 
+  it('uses the hours of an exception instead of the weekly ones', () => {
+    const slots = generateSlots({
+      timeZone: 'UTC',
+      rules: MON_9_TO_11,
+      exceptions: [
+        { date: '2026-06-15', hours: [] }, // a Monday off
+        { date: '2026-06-16', hours: [{ startMinute: 600, endMinute: 660 }] },
+      ],
+      durationMinutes: 60,
+      from: d('2026-06-15'),
+      to: d('2026-06-22'),
+    });
+    expect(starts(slots)).toEqual([
+      '2026-06-16T10:00:00.000Z',
+      '2026-06-22T09:00:00.000Z',
+      '2026-06-22T10:00:00.000Z',
+    ]);
+  });
+
   it('rejects a backwards or oversized range', () => {
     const base = { timeZone: 'UTC', rules: MON_9_TO_11, durationMinutes: 30 };
     expect(() => generateSlots({ ...base, from: d('2026-06-16'), to: d('2026-06-15') })).toThrow(

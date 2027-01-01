@@ -51,6 +51,7 @@ A consultant account without the customer role cannot book.
 | Applications | one pending application per person; reviewed once |
 | Services | 15 to 240 minutes in steps of 5; fee 0 to 100,000 whole rupees; at most 20 active per consultant |
 | Hours | weekly rules in the consultant's time zone; rules on one day may not overlap; at most 50 rules |
+| Changed days | one entry per date, from today until 365 days ahead, in the consultant's time zone: blocked, or other hours (at most 10 ranges). Saving a date again replaces it. Booked sessions stay; the ones outside the new hours are listed for the consultant until they are moved or cancelled |
 | Slots | generated on request, never stored; at most 31 days per request; from now to 90 days ahead; only times when both sides are free |
 | Booking | the start must be a slot the server would offer; nobody can book their own service |
 | Double booking | database triggers block an overlap for each person, as consultant or as customer |
@@ -70,7 +71,7 @@ A consultant account without the customer role cannot book.
 | Accounts | sign-up, login, logout, profile, change password | verify email, forgot password, delete account |
 | Roles | 4 roles, permission table, consultant approval | rejection reason |
 | Services | create, list, deactivate, fee | edit, reactivate, description, category |
-| Availability | weekly hours, time zone, daylight saving | days off, extra hours, buffer, minimum notice |
+| Availability | weekly hours, time zone, daylight saving, days off, days with other hours | buffer, minimum notice |
 | Booking | slots, book, list in pages, reschedule, cancel, race safety | detail, more filters, completed, no-show |
 | Discovery | catalog, AI search | search, filters, public profile, reviews |
 | Messages | booking messages in the app and by email, reminders, retry of failed ones | calendar file, preferences |
@@ -80,7 +81,7 @@ A consultant account without the customer role cannot book.
 
 ## 6. APIs that exist today
 
-Base path `/api/v1`, except health. 36 documented endpoints.
+Base path `/api/v1`, except health. 39 documented endpoints.
 
 | Method and path | Who | Purpose |
 | :-- | :-- | :-- |
@@ -96,6 +97,7 @@ Base path `/api/v1`, except health. 36 documented endpoints.
 | `GET /services/mine`, `POST /services` | consultant | list or add a service |
 | `DELETE /services/{id}` | consultant | deactivate a service |
 | `GET /availability/mine`, `PUT /availability/mine` | consultant | read or replace weekly hours |
+| `GET`, `POST /availability/exceptions`, `DELETE /availability/exceptions/{id}` | consultant | days off and days with other hours |
 | `GET /bookings/slots` | customer | free slots |
 | `POST /bookings` | customer | book |
 | `GET /bookings?view=&page=&limit=` | customer, consultant | my bookings, in pages |
@@ -146,12 +148,12 @@ Technical notes:
 | API | Purpose |
 | :-- | :-- |
 | `PATCH /services/{id}` | edit name, duration, fee, description; reactivate |
-| `GET`, `POST /availability/exceptions`, `DELETE /availability/exceptions/{id}` | days off and one-time extra hours |
+| `GET`, `POST /availability/exceptions`, `DELETE /availability/exceptions/{id}` | done: days off and one-time other hours |
 | `PUT /availability/settings` | buffer minutes, minimum notice, how far ahead people can book |
 | `GET`, `PUT /consultants/me/profile` | headline, bio, skills, languages |
 
 - [ ] A fee change never changes an existing booking.
-- [ ] A day off removes its slots at once; existing bookings stay and are returned as conflicts.
+- [x] A day off removes its slots at once; existing bookings stay and are returned as conflicts.
 - [ ] Buffer and minimum notice are applied when listing slots and again when booking.
 - [ ] Defaults (0 buffer, 0 notice, no limit) keep today's behaviour.
 
@@ -224,14 +226,14 @@ Recurring bookings, coupons, waiting list, Google Calendar sync, WhatsApp messag
 ## 8. Data model
 
 **Today:** `users`, `user_roles`, `sessions`, `consultant_applications`, `consultant_profiles`, `services`,
-`availability_rules`, `bookings`, `outbox`, `schema_migrations`.
+`availability_rules`, `availability_exceptions`, `availability_exception_hours`, `bookings`, `outbox`, `schema_migrations`.
 
 **Planned additions**
 
 | Milestone | Change |
 | :-- | :-- |
 | M1 | `bookings`: more statuses |
-| M2 | `availability_exceptions`; settings, headline and bio on `consultant_profiles`; skills and languages; service description |
+| M2 | settings, headline and bio on `consultant_profiles`; skills and languages; service description |
 | M3 | `reviews` |
 | M4 | `account_tokens`; `users.email_verified_at` |
 | M5 | `payments`, `payouts`, `webhook_events` |
