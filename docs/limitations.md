@@ -19,16 +19,12 @@ Free-tier facts change. Re-check provider pages before relying on them.
   - With `COOKIE_SAMESITE=none` (frontend on another site) the cookie is sent cross-site, so the `Origin` check is the only defence. In that mode a write that carries a cookie **must** also send an `Origin` header, and it must be allow-listed. Browsers always do this; scripts using a copied cookie without `Origin` are refused.
 - Suspended users and password changes revoke sessions immediately. A role change takes effect on the next request because roles are read from the database on every request.
 
+## Profiles, reviews, earnings and audit log
 - Public profiles can be read without a login (name, headline, bio, services). Reading is limited to 120 requests a minute per address, and the list of all consultants needs an account.
-
 - Reviews are published without a check, and nobody can remove one yet. An admin would need SQL.
-
 - The search compares text with `LIKE`, which reads every active service, and it ignores upper and lower case for English letters only. Fine for thousands of services; after that, SQLite's full-text index (FTS5) is the next step.
-
 - Nobody is told when the agenda or the meeting link changes. The message contract has no type for it, so both people see it on their bookings page.
-
 - Earnings are the agreed fees of sessions that ended. SlotSync takes no payments, and it does not know whether a session really took place.
-
 - The audit log is safe from the API and from ordinary SQL, not from somebody who may change the schema: they can drop the triggers. A copy outside the database would be the next step. If the server stops between an accepted email retry and its entry, that entry is missing.
 
 ## Operations

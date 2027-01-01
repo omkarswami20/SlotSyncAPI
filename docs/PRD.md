@@ -84,7 +84,7 @@ A consultant account without the customer role cannot book.
 | Availability | weekly hours, time zone, daylight saving, days off, days with other hours, buffer, minimum notice | how far ahead, per consultant |
 | Booking | slots, book, list in pages, reschedule, cancel, race safety, calendar file, agenda and meeting link | detail, more filters, completed, no-show |
 | Discovery | catalog, AI search, public profile, reviews, search with filters, favourites | skills and languages |
-| Messages | booking messages in the app and by email, reminders, retry of failed ones | calendar file, preferences |
+| Messages | booking messages in the app and by email, reminders, retry of failed ones | calendar file in the email, preferences |
 | Money | fee and commission recorded | payment, refund, payouts |
 | Admin | users, suspend, applications, earnings total, audit log | dashboard, booking list |
 | Platform | Swagger, health checks, CI, request IDs, rate limits, NestJS | hosting, shared rate limits, metrics |
